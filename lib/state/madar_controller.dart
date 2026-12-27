@@ -1,0 +1,749 @@
+import 'dart:convert';
+import 'dart:math';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../core/dns_presets.dart';
+import '../core/line_doctor.dart';
+import '../core/quota_engine.dart';
+import '../drivers/router_driver.dart';
+import '../models/network_models.dart';
+
+class MadarController extends ChangeNotifier {
+  MadarController({bool loadPersisted = true}) {
+    _seedDefaults();
+    if (loadPersisted) {
+      _loadFromDisk();
+    }
+  }
+
+  static const _storageKey = 'madar_app_state_v1';
+  final Random _rng = Random();
+
+  bool isDarkMode = true;
+  String driverId = 'simulator';
+  String routerHost = '192.168.1.1';
+  String routerUsername = 'admin';
+  String routerPassword = '';
+  String routerModel = 'WE DG8045';
+  String ispLabel = 'WE — VDSL';
+  double planGB = 200;
+  double usedGB = 128.4;
+  int cycleDay = 19;
+  int cycleLength = 30;
+  double maxDownMbps = 30;
+  bool nightSaver = false;
+  bool isConnecting = false;
+  String? lastConnectionMessage;
+  bool weakLineSimulated = false;
+
+  late WifiSettings wifi;
+  String activeDnsId = 'family';
+  Map<String, int> dnsPings = {
+    'family': 34,
+    'adblock': 48,
+    'gaming': 27,
+    'security': 54,
+    'isp': 42,
+  };
+
+  List<MemberProfile> members = [];
+  List<NetworkDevice> devices = [];
+  List<ScheduleRule> schedules = [];
+  List<RouterEvent> events = [];
+  List<double> downHistory = [
+    14.2, 16.8, 19.4, 24.1, 22.0, 18.7, 25.3, 27.9, 23.6, 20.8, 26.2, 24.4,
+  ];
+  List<double> upHistory = [
+    2.1, 2.4, 3.0, 2.8, 3.6, 2.2, 2.9, 3.8, 3.1, 2.5, 3.3, 2.7,
+  ];
+
+  RouterDriverMeta get currentDriverMeta => DriverRegistry.metaById(driverId);
+
+  QuotaForecast get forecast => QuotaEngine.forecast(
+        usedGB: usedGB,
+        planGB: planGB,
+        cycleDay: cycleDay,
+        cycleLength: cycleLength,
+      );
+
+  List<NetworkDevice> get activeDevices =>
+      devices.where((d) => d.online && !d.blocked).toList();
+
+  List<NetworkDevice> get intruders =>
+      devices.where((d) => d.unknown && !d.blocked).toList();
+
+  double get currentDownMbps {
+    final sum = activeDevices.fold<double>(0, (s, d) => s + d.effectiveDownMbps);
+    final cap = nightSaver ? maxDownMbps * 0.5 : maxDownMbps;
+    return min(cap, sum);
+  }
+
+  double get currentUpMbps => upHistory.isEmpty ? 0 : upHistory.last;
+
+  double get totalAllocatedGB =>
+      members.fold<double>(0, (s, m) => s + m.monthlyGB);
+
+  LineDiagnosis get lineDiagnosis {
+    final stats = weakLineSimulated
+        ? const LineStats(
+            snrDown: 5.4,
+            snrUp: 5.8,
+            attenuationDown: 38.2,
+            attenuationUp: 21.4,
+            syncDownMbps: 14.5,
+            syncUpMbps: 1.8,
+            maxDownMbps: 22.0,
+            crcErrors: 842,
+            uptimeHours: 14,
+          )
+        : const LineStats(
+            snrDown: 16.2,
+            snrUp: 14.8,
+            attenuationDown: 12.4,
+            attenuationUp: 7.2,
+            syncDownMbps: 30.2,
+            syncUpMbps: 3.1,
+            maxDownMbps: 54.6,
+            crcErrors: 18,
+            uptimeHours: 158,
+          );
+    return LineDoctor.diagnose(stats);
+  }
+
+  MemberProfile? memberById(String? id) {
+    if (id == null || id.isEmpty) return null;
+    for (final m in members) {
+      if (m.id == id) return m;
+    }
+    return null;
+  }
+
+  int deviceCountForMember(String id) =>
+      devices.where((d) => d.memberId == id).length;
+
+  void _seedDefaults() {
+    wifi = WifiSettings(
+      ssid24: 'Home_Madar_2.4G',
+      pass24: 'Madar@2026!',
+      channel24: '6',
+      hidden24: false,
+      enabled24: true,
+      ssid5: 'Home_Madar_5G',
+      pass5: 'Madar5G#2026',
+      channel5: '36',
+      hidden5: false,
+      enabled5: true,
+      maxClients: 16,
+      guestEnabled: false,
+      guestSsid: 'Home_Guest',
+      guestPass: 'Welcome2026',
+    );
+
+    members = [
+      MemberProfile(
+        id: 'm1',
+        name: 'أحمد',
+        role: 'الوالد',
+        monthlyGB: 55,
+        dailyGB: 2.5,
+        usedGB: 39.2,
+        action: QuotaAction.notify,
+        paused: false,
+        colorValue: 0xFF10B981,
+      ),
+      MemberProfile(
+        id: 'm2',
+        name: 'سارة',
+        role: 'الأم',
+        monthlyGB: 45,
+        dailyGB: 2.0,
+        usedGB: 28.4,
+        action: QuotaAction.notify,
+        paused: false,
+        colorValue: 0xFF06B6D4,
+      ),
+      MemberProfile(
+        id: 'm3',
+        name: 'عمر',
+        role: 'ابن • ثانوية',
+        monthlyGB: 40,
+        dailyGB: 1.5,
+        usedGB: 34.8,
+        action: QuotaAction.throttle,
+        paused: false,
+        colorValue: 0xFFF59E0B,
+      ),
+      MemberProfile(
+        id: 'm4',
+        name: 'ياسمين',
+        role: 'ابنة • أطفال',
+        monthlyGB: 25,
+        dailyGB: 1.0,
+        usedGB: 16.5,
+        action: QuotaAction.block,
+        paused: false,
+        colorValue: 0xFF3B82F6,
+      ),
+      MemberProfile(
+        id: 'm5',
+        name: 'الضيوف',
+        role: 'شبكة مؤقتة',
+        monthlyGB: 15,
+        dailyGB: 1.0,
+        usedGB: 9.5,
+        action: QuotaAction.block,
+        paused: false,
+        colorValue: 0xFF14B8A6,
+      ),
+    ];
+
+    devices = [
+      NetworkDevice(
+        mac: 'A4:83:E7:21:9B:10',
+        name: 'iPhone 15 Pro',
+        vendor: 'Apple',
+        kind: DeviceKind.phone,
+        ip: '192.168.1.12',
+        memberId: 'm1',
+        online: true,
+        blocked: false,
+        unknown: false,
+        signal: 92,
+        downMbps: 4.8,
+        usedGB: 22.1,
+        limitMbps: 0,
+      ),
+      NetworkDevice(
+        mac: '3C:52:82:F0:41:09',
+        name: 'Ahmed-Laptop',
+        vendor: 'HP',
+        kind: DeviceKind.laptop,
+        ip: '192.168.1.15',
+        memberId: 'm1',
+        online: true,
+        blocked: false,
+        unknown: false,
+        signal: 88,
+        downMbps: 6.2,
+        usedGB: 17.1,
+        limitMbps: 0,
+      ),
+      NetworkDevice(
+        mac: '58:C9:35:19:AA:24',
+        name: 'Galaxy S24',
+        vendor: 'Samsung',
+        kind: DeviceKind.phone,
+        ip: '192.168.1.18',
+        memberId: 'm2',
+        online: true,
+        blocked: false,
+        unknown: false,
+        signal: 85,
+        downMbps: 2.9,
+        usedGB: 28.4,
+        limitMbps: 0,
+      ),
+      NetworkDevice(
+        mac: 'F0:24:F9:62:C1:88',
+        name: 'PlayStation 5',
+        vendor: 'Sony',
+        kind: DeviceKind.console,
+        ip: '192.168.1.24',
+        memberId: 'm3',
+        online: true,
+        blocked: false,
+        unknown: false,
+        signal: 79,
+        downMbps: 11.4,
+        usedGB: 26.3,
+        limitMbps: 12,
+      ),
+      NetworkDevice(
+        mac: 'B8:27:EB:44:71:D2',
+        name: 'Omar-Phone',
+        vendor: 'Xiaomi',
+        kind: DeviceKind.phone,
+        ip: '192.168.1.26',
+        memberId: 'm3',
+        online: true,
+        blocked: false,
+        unknown: false,
+        signal: 81,
+        downMbps: 1.7,
+        usedGB: 8.5,
+        limitMbps: 0,
+      ),
+      NetworkDevice(
+        mac: 'D4:6A:6A:33:1E:70',
+        name: 'LG Smart TV',
+        vendor: 'LG',
+        kind: DeviceKind.tv,
+        ip: '192.168.1.30',
+        memberId: 'm4',
+        online: true,
+        blocked: false,
+        unknown: false,
+        signal: 94,
+        downMbps: 5.1,
+        usedGB: 16.5,
+        limitMbps: 8,
+      ),
+      NetworkDevice(
+        mac: '7A:91:C2:04:8F:55',
+        name: 'جهاز غير معروف',
+        vendor: 'Randomized MAC',
+        kind: DeviceKind.unknown,
+        ip: '192.168.1.44',
+        memberId: null,
+        online: true,
+        blocked: false,
+        unknown: true,
+        signal: 54,
+        downMbps: 3.4,
+        usedGB: 9.5,
+        limitMbps: 0,
+      ),
+    ];
+
+    schedules = [
+      ScheduleRule(
+        id: 's1',
+        title: 'فصل نت الأطفال وقت النوم',
+        target: 'ياسمين',
+        days: 'يومياً',
+        timeRange: '22:30 – 06:30',
+        actionLabel: 'فصل الإنترنت',
+        enabled: true,
+      ),
+      ScheduleRule(
+        id: 's2',
+        title: 'ساعات المذاكرة والتركيز',
+        target: 'عمر',
+        days: 'السبت – الخميس',
+        timeRange: '16:00 – 19:00',
+        actionLabel: 'تحديد السرعة 3 Mbps',
+        enabled: true,
+      ),
+      ScheduleRule(
+        id: 's3',
+        title: 'وضع التوفير الليلي',
+        target: 'الشبكة بالكامل',
+        days: 'يومياً',
+        timeRange: '02:00 – 08:00',
+        actionLabel: 'تخفيض السرعة 50%',
+        enabled: false,
+      ),
+      ScheduleRule(
+        id: 's4',
+        title: 'إيقاف واي فاي الضيوف تلقائياً',
+        target: 'الضيوف',
+        days: 'عند التشغيل',
+        timeRange: 'بعد ساعتين',
+        actionLabel: 'إغلاق Guest Wi-Fi',
+        enabled: true,
+      ),
+    ];
+
+    events = [
+      const RouterEvent(
+        timestamp: 'الآن',
+        severity: EventSeverity.warning,
+        message: 'تم رصد جهاز غير معروف (7A:91:C2:04:8F:55) متصل بالشبكة.',
+      ),
+      const RouterEvent(
+        timestamp: 'منذ 18 د',
+        severity: EventSeverity.warning,
+        message: 'عمر وصل إلى 87% من حصته الشهرية (34.8 من 40 GB).',
+      ),
+      const RouterEvent(
+        timestamp: 'منذ ساعتين',
+        severity: EventSeverity.success,
+        message: 'تم تفعيل الوضع العائلي الآمن DNS (1.1.1.3).',
+      ),
+    ];
+  }
+
+  void _log(String msg, [EventSeverity severity = EventSeverity.info]) {
+    events.insert(
+      0,
+      RouterEvent(timestamp: 'الآن', severity: severity, message: msg),
+    );
+    if (events.length > 25) {
+      events = events.sublist(0, 25);
+    }
+  }
+
+  void toggleTheme() {
+    isDarkMode = !isDarkMode;
+    _saveToDisk();
+    notifyListeners();
+  }
+
+  void setDeviceBlocked(String mac, bool blocked) {
+    final d = devices.where((x) => x.mac == mac).firstOrNull;
+    if (d == null) return;
+    d.blocked = blocked;
+    if (blocked && d.unknown) {
+      _log('تم حظر الجهاز الغريب (${d.mac}) بنجاح.', EventSeverity.success);
+    } else {
+      _log(
+        blocked ? 'تم حظر جهاز ${d.name}.' : 'تم إلغاء حظر ${d.name}.',
+        blocked ? EventSeverity.warning : EventSeverity.success,
+      );
+    }
+    _saveToDisk();
+    notifyListeners();
+  }
+
+  void updateDevice({
+    required String mac,
+    required String name,
+    required String? memberId,
+    required int limitMbps,
+  }) {
+    final d = devices.where((x) => x.mac == mac).firstOrNull;
+    if (d == null) return;
+    d.name = name;
+    d.memberId = (memberId == null || memberId.isEmpty) ? null : memberId;
+    d.limitMbps = limitMbps;
+    if (d.memberId != null) d.unknown = false;
+    _log('تم تحديث إعدادات ${d.name}.', EventSeverity.info);
+    _saveToDisk();
+    notifyListeners();
+  }
+
+  void toggleMemberPaused(String id) {
+    final m = memberById(id);
+    if (m == null) return;
+    m.paused = !m.paused;
+    for (final d in devices.where((d) => d.memberId == id)) {
+      d.blocked = m.paused;
+    }
+    _log(
+      m.paused
+          ? 'تم إيقاف الإنترنت مؤقتاً عن ${m.name}.'
+          : 'تم استئناف الإنترنت لـ ${m.name}.',
+      m.paused ? EventSeverity.warning : EventSeverity.success,
+    );
+    _saveToDisk();
+    notifyListeners();
+  }
+
+  String addUsageToMember(String id, double deltaGB) {
+    final m = memberById(id);
+    if (m == null) return '';
+    final prevPct = m.percent;
+    m.usedGB = double.parse((m.usedGB + deltaGB).toStringAsFixed(1));
+    usedGB = double.parse(min(planGB, usedGB + deltaGB).toStringAsFixed(1));
+    final trigger = QuotaEngine.evaluateMember(m, prevPercent: prevPct);
+    String note;
+    switch (trigger) {
+      case QuotaTrigger.exhaustedBlock:
+        m.paused = true;
+        for (final d in devices.where((d) => d.memberId == id)) {
+          d.blocked = true;
+        }
+        note = '${m.name} أنهى حصته بالكامل — تم الفصل تلقائياً!';
+        _log(note, EventSeverity.error);
+      case QuotaTrigger.exhaustedThrottle:
+        for (final d in devices.where((d) => d.memberId == id)) {
+          d.limitMbps = 2;
+        }
+        note = '${m.name} أنهى حصته — تم تقليل السرعة إلى 2 Mbps.';
+        _log(note, EventSeverity.warning);
+      case QuotaTrigger.exhaustedNotify:
+        note = 'تنبيه: ${m.name} تجاوز حصته الشهرية (${m.usedGB} GB).';
+        _log(note, EventSeverity.warning);
+      case QuotaTrigger.warning80:
+        note = 'تحذير: ${m.name} وصل إلى ${m.percent.round()}% من حصته.';
+        _log(note, EventSeverity.warning);
+      case QuotaTrigger.none:
+        note = 'تمت إضافة ${deltaGB.toStringAsFixed(1)} GB لاستهلاك ${m.name}.';
+    }
+    _saveToDisk();
+    notifyListeners();
+    return note;
+  }
+
+  void upsertMember({
+    String? id,
+    required String name,
+    required String role,
+    required double monthlyGB,
+    required double dailyGB,
+    required QuotaAction action,
+  }) {
+    const palette = [
+      0xFF10B981,
+      0xFF06B6D4,
+      0xFFF59E0B,
+      0xFF3B82F6,
+      0xFF14B8A6,
+      0xFFEC4899,
+    ];
+    if (id != null && id.isNotEmpty) {
+      final m = memberById(id);
+      if (m == null) return;
+      m
+        ..name = name
+        ..role = role
+        ..monthlyGB = monthlyGB
+        ..dailyGB = dailyGB
+        ..action = action;
+      _log('تم تحديث حصة $name ($monthlyGB GB).', EventSeverity.info);
+    } else {
+      members.add(
+        MemberProfile(
+          id: 'm${DateTime.now().millisecondsSinceEpoch}',
+          name: name,
+          role: role,
+          monthlyGB: monthlyGB,
+          dailyGB: dailyGB,
+          usedGB: 0,
+          action: action,
+          paused: false,
+          colorValue: palette[members.length % palette.length],
+        ),
+      );
+      _log('تمت إضافة عضو جديد: $name ($monthlyGB GB).', EventSeverity.success);
+    }
+    _saveToDisk();
+    notifyListeners();
+  }
+
+  void deleteMember(String id) {
+    final m = memberById(id);
+    members.removeWhere((x) => x.id == id);
+    for (final d in devices) {
+      if (d.memberId == id) d.memberId = null;
+    }
+    if (m != null) _log('تم حذف العضو ${m.name}.', EventSeverity.info);
+    _saveToDisk();
+    notifyListeners();
+  }
+
+  void simulateTrafficBurst() {
+    final nextDown = double.parse((14 + _rng.nextDouble() * 14).toStringAsFixed(1));
+    final nextUp = double.parse((1.8 + _rng.nextDouble() * 2.2).toStringAsFixed(1));
+    downHistory = [...downHistory.sublist(1), nextDown];
+    upHistory = [...upHistory.sublist(1), nextUp];
+    usedGB = double.parse(min(planGB, usedGB + 0.6).toStringAsFixed(1));
+    final active = members.where((m) => !m.paused).toList();
+    if (active.isNotEmpty) {
+      final m = active[_rng.nextInt(active.length)];
+      m.usedGB = double.parse((m.usedGB + 0.6).toStringAsFixed(1));
+    }
+    _saveToDisk();
+    notifyListeners();
+  }
+
+  void toggleGuestWifi() {
+    wifi.guestEnabled = !wifi.guestEnabled;
+    _log(
+      wifi.guestEnabled
+          ? 'تم تشغيل واي فاي الضيوف (مؤقت ساعتين).'
+          : 'تم إغلاق واي فاي الضيوف.',
+      EventSeverity.info,
+    );
+    _saveToDisk();
+    notifyListeners();
+  }
+
+  void toggleNightSaver() {
+    nightSaver = !nightSaver;
+    _log(
+      nightSaver
+          ? 'تم تفعيل وضع التوفير الليلي (50% من السرعة).'
+          : 'تم إيقاف وضع التوفير الليلي.',
+      EventSeverity.info,
+    );
+    _saveToDisk();
+    notifyListeners();
+  }
+
+  void saveWifiSettings() {
+    _log('تم حفظ وتطبيق إعدادات الواي فاي بنجاح.', EventSeverity.success);
+    _saveToDisk();
+    notifyListeners();
+  }
+
+  void applyDns(String id) {
+    activeDnsId = id;
+    final p = findDnsPreset(id);
+    _log('تم تغيير DNS إلى ${p.name} (${p.primary}).', EventSeverity.success);
+    _saveToDisk();
+    notifyListeners();
+  }
+
+  void pingAllDns() {
+    for (final p in kDnsPresets) {
+      dnsPings[p.id] = max(18, p.basePingMs + _rng.nextInt(15) - 7);
+    }
+    _saveToDisk();
+    notifyListeners();
+  }
+
+  void toggleWeakLineSimulation() {
+    weakLineSimulated = !weakLineSimulated;
+    notifyListeners();
+  }
+
+  void toggleSchedule(String id) {
+    final s = schedules.where((x) => x.id == id).firstOrNull;
+    if (s == null) return;
+    s.enabled = !s.enabled;
+    _saveToDisk();
+    notifyListeners();
+  }
+
+  void addSchedule({
+    required String title,
+    required String target,
+    required String days,
+    required String timeRange,
+    required String actionLabel,
+  }) {
+    schedules.insert(
+      0,
+      ScheduleRule(
+        id: 's${DateTime.now().millisecondsSinceEpoch}',
+        title: title,
+        target: target,
+        days: days,
+        timeRange: timeRange,
+        actionLabel: actionLabel,
+        enabled: true,
+      ),
+    );
+    _log('تمت إضافة قاعدة أتمتة: $title.', EventSeverity.success);
+    _saveToDisk();
+    notifyListeners();
+  }
+
+  Future<DriverConnectionResult> connectRouter({
+    required String newDriverId,
+    required String host,
+    required String username,
+    required String password,
+  }) async {
+    isConnecting = true;
+    notifyListeners();
+    final driver = DriverRegistry.create(
+      newDriverId,
+      RouterConnectionConfig(
+        host: host.trim().isEmpty ? '192.168.1.1' : host.trim(),
+        username: username.trim().isEmpty ? 'admin' : username.trim(),
+        password: password,
+      ),
+    );
+    final result = await driver.connect();
+    driver.dispose();
+    isConnecting = false;
+    lastConnectionMessage = result.message;
+    if (result.ok) {
+      driverId = newDriverId;
+      routerHost = host.trim().isEmpty ? '192.168.1.1' : host.trim();
+      routerUsername = username;
+      routerPassword = password;
+      routerModel = result.detectedModel ?? DriverRegistry.metaById(newDriverId).vendor;
+      _log(result.message, EventSeverity.success);
+    } else {
+      _log(result.message, EventSeverity.warning);
+    }
+    _saveToDisk();
+    notifyListeners();
+    return result;
+  }
+
+  void triggerRebootLog() {
+    _log('تم إرسال أمر إعادة تشغيل الراوتر بأمان.', EventSeverity.info);
+    _saveToDisk();
+    notifyListeners();
+  }
+
+  String exportBackupJson() {
+    final json = const JsonEncoder.withIndent('  ').convert(_toJson());
+    _log('تم إنشاء نسخة احتياطية كاملة لإعدادات مَدار.', EventSeverity.success);
+    _saveToDisk();
+    notifyListeners();
+    return json;
+  }
+
+  Future<void> resetAll() async {
+    _seedDefaults();
+    driverId = 'simulator';
+    routerHost = '192.168.1.1';
+    routerModel = 'WE DG8045';
+    planGB = 200;
+    usedGB = 128.4;
+    nightSaver = false;
+    activeDnsId = 'family';
+    weakLineSimulated = false;
+    await _saveToDisk();
+    notifyListeners();
+  }
+
+  Map<String, dynamic> _toJson() => {
+        'isDarkMode': isDarkMode,
+        'driverId': driverId,
+        'routerHost': routerHost,
+        'routerModel': routerModel,
+        'planGB': planGB,
+        'usedGB': usedGB,
+        'nightSaver': nightSaver,
+        'activeDnsId': activeDnsId,
+        'wifi': wifi.toJson(),
+        'members': members.map((m) => m.toJson()).toList(),
+        'devices': devices.map((d) => d.toJson()).toList(),
+        'schedules': schedules.map((s) => s.toJson()).toList(),
+        'events': events.map((e) => e.toJson()).toList(),
+      };
+
+  Future<void> _saveToDisk() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_storageKey, jsonEncode(_toJson()));
+    } catch (_) {}
+  }
+
+  Future<void> _loadFromDisk() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_storageKey);
+      if (raw == null || raw.isEmpty) return;
+      final map = jsonDecode(raw) as Map<String, dynamic>;
+      isDarkMode = (map['isDarkMode'] as bool?) ?? true;
+      driverId = (map['driverId'] as String?) ?? 'simulator';
+      routerHost = (map['routerHost'] as String?) ?? '192.168.1.1';
+      routerModel = (map['routerModel'] as String?) ?? 'WE DG8045';
+      planGB = (map['planGB'] as num?)?.toDouble() ?? 200;
+      usedGB = (map['usedGB'] as num?)?.toDouble() ?? 128.4;
+      nightSaver = (map['nightSaver'] as bool?) ?? false;
+      activeDnsId = (map['activeDnsId'] as String?) ?? 'family';
+      if (map['wifi'] is Map<String, dynamic>) {
+        wifi = WifiSettings.fromJson(map['wifi'] as Map<String, dynamic>);
+      }
+      if (map['members'] is List) {
+        members = (map['members'] as List)
+            .map((e) => MemberProfile.fromJson(e as Map<String, dynamic>))
+            .toList();
+      }
+      if (map['devices'] is List) {
+        devices = (map['devices'] as List)
+            .map((e) => NetworkDevice.fromJson(e as Map<String, dynamic>))
+            .toList();
+      }
+      if (map['schedules'] is List) {
+        schedules = (map['schedules'] as List)
+            .map((e) => ScheduleRule.fromJson(e as Map<String, dynamic>))
+            .toList();
+      }
+      if (map['events'] is List) {
+        events = (map['events'] as List)
+            .map((e) => RouterEvent.fromJson(e as Map<String, dynamic>))
+            .toList();
+      }
+      notifyListeners();
+    } catch (_) {}
+  }
+}

@@ -1,0 +1,636 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import '../models/network_models.dart';
+import '../state/madar_controller.dart';
+import '../theme/madar_theme.dart';
+import '../widgets/speed_chart.dart';
+
+class DashboardScreen extends StatelessWidget {
+  const DashboardScreen({
+    super.key,
+    required this.controller,
+    required this.onNavigate,
+  });
+
+  final MadarController controller;
+  final void Function(int tabIndex, {int? networkSubTab}) onNavigate;
+
+  @override
+  Widget build(BuildContext context) {
+    final fc = controller.forecast;
+    final line = controller.lineDiagnosis;
+    final intruders = controller.intruders;
+    final scheme = Theme.of(context).colorScheme;
+    final gaugeColor = fc.percentUsed >= 90
+        ? MadarColors.error
+        : fc.percentUsed >= 75
+            ? MadarColors.warning
+            : scheme.primary;
+
+    final sortedMembers = [...controller.members]
+      ..sort((a, b) => b.percent.compareTo(a.percent));
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      children: [
+        if (intruders.isNotEmpty) ...[
+          Card(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+              side: const BorderSide(color: MadarColors.error),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: MadarColors.error.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(Icons.warning_amber_rounded,
+                        color: MadarColors.error),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'تنبيه أمان: جهاز غريب متصل',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: MadarColors.error,
+                          ),
+                        ),
+                        Text(
+                          '${intruders.first.ip} • ${intruders.first.mac}',
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                color: scheme.onSurface.withValues(alpha: 0.7),
+                              ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: MadarColors.error,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                    ),
+                    onPressed: () {
+                      controller.setDeviceBlocked(intruders.first.mac, true);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('تم حظر الجهاز الغريب فوراً')),
+                      );
+                    },
+                    child: const Text('حظر'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+
+        // Hero Bundle Overview Card
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'استهلاك الباقة الشهرية',
+                            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                                  color: scheme.onSurface.withValues(alpha: 0.65),
+                                ),
+                          ),
+                          const SizedBox(height: 4),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.baseline,
+                            textBaseline: TextBaseline.alphabetic,
+                            children: [
+                              Text(
+                                fc.usedGB.toStringAsFixed(1),
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .headlineMedium
+                                    ?.copyWith(fontWeight: FontWeight.w800),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                '/ ${fc.planGB.toStringAsFixed(0)} GB',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodyMedium
+                                    ?.copyWith(
+                                      color: scheme.onSurface
+                                          .withValues(alpha: 0.6),
+                                    ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'متبقي ${fc.remainingGB.toStringAsFixed(1)} GB • التجديد خلال ${fc.daysLeft} يوم',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    BundleGauge(percent: fc.percentUsed, color: gaugeColor),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        fc.willFinishEarly
+                            ? Icons.trending_up_rounded
+                            : Icons.verified_rounded,
+                        size: 20,
+                        color: fc.willFinishEarly
+                            ? MadarColors.warning
+                            : MadarColors.success,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          fc.willFinishEarly
+                              ? 'توقع ذكي: على معدل ${fc.avgDailyGB.toStringAsFixed(1)} GB/يوم قد تنتهي الباقة قبل التجديد بـ ${fc.deficitDays} يوم. اجعل الاستهلاك ≤ ${fc.safeDailyGB.toStringAsFixed(1)} GB/يوم.'
+                              : 'وضعك ممتاز: استهلاكك المتوازن (${fc.avgDailyGB.toStringAsFixed(1)} GB/يوم) يكفي حتى يوم التجديد.',
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                height: 1.45,
+                              ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+
+        const SizedBox(height: 12),
+
+        // Live Speed Chart Card
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Text(
+                      'السرعة اللحظية',
+                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                    ),
+                    const Spacer(),
+                    Text(
+                      '${controller.activeDevices.length} أجهزة نشطة',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurface.withValues(alpha: 0.65),
+                          ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _SpeedStatBox(
+                        label: 'التحميل الآن',
+                        value: controller.currentDownMbps.toStringAsFixed(1),
+                        color: scheme.primary,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _SpeedStatBox(
+                        label: 'الرفع الآن',
+                        value: controller.currentUpMbps.toStringAsFixed(1),
+                        color: scheme.secondary,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                LiveSpeedChart(
+                  download: controller.downHistory,
+                  upload: controller.upHistory,
+                ),
+              ],
+            ),
+          ),
+        ),
+
+        const SizedBox(height: 12),
+
+        // Quick Actions Grid
+        GridView.count(
+          crossAxisCount: 2,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          crossAxisSpacing: 10,
+          mainAxisSpacing: 10,
+          childAspectRatio: 1.65,
+          children: [
+            _QuickActionCard(
+              title: 'واي فاي الضيوف',
+              subtitle: controller.wifi.guestEnabled
+                  ? 'مفعّل • مؤقت ساعتين'
+                  : 'مغلق • اضغط للتفعيل',
+              icon: Icons.people_outline_rounded,
+              active: controller.wifi.guestEnabled,
+              accent: MadarColors.success,
+              onTap: () {
+                controller.toggleGuestWifi();
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(controller.wifi.guestEnabled
+                        ? 'تم تشغيل واي فاي الضيوف'
+                        : 'تم إغلاق واي فاي الضيوف'),
+                  ),
+                );
+              },
+            ),
+            _QuickActionCard(
+              title: 'التوفير الليلي',
+              subtitle: controller.nightSaver
+                  ? 'سرعة محددة 50%'
+                  : 'مغلق • تقليل التحديثات',
+              icon: Icons.bedtime_outlined,
+              active: controller.nightSaver,
+              accent: MadarColors.warning,
+              onTap: () {
+                controller.toggleNightSaver();
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(controller.nightSaver
+                        ? 'تم تفعيل وضع التوفير الليلي'
+                        : 'تم إيقاف وضع التوفير الليلي'),
+                  ),
+                );
+              },
+            ),
+            _QuickActionCard(
+              title: 'دكتور الخط',
+              subtitle: '${line.score}/100 • ${line.grade}',
+              icon: Icons.monitor_heart_outlined,
+              active: false,
+              accent: line.severity == EventSeverity.error
+                  ? MadarColors.error
+                  : MadarColors.success,
+              onTap: () => onNavigate(3, networkSubTab: 2),
+            ),
+            _QuickActionCard(
+              title: 'مشاركة QR',
+              subtitle: 'دخول فوري بدون باسورد',
+              icon: Icons.qr_code_2_rounded,
+              active: false,
+              accent: scheme.secondary,
+              onTap: () => _showQrSheet(context),
+            ),
+          ],
+        ),
+
+        const SizedBox(height: 12),
+
+        // Members Snapshot
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    const Text(
+                      'استهلاك الأعضاء',
+                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                    ),
+                    const Spacer(),
+                    TextButton(
+                      onPressed: () => onNavigate(1),
+                      child: const Text('إدارة الحصص'),
+                    ),
+                  ],
+                ),
+                for (final m in sortedMembers.take(4)) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          m.paused ? '${m.name} (موقوف)' : m.name,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        '${m.usedGB.toStringAsFixed(1)} / ${m.monthlyGB.toStringAsFixed(0)} GB',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurface.withValues(alpha: 0.7),
+                            ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: LinearProgressIndicator(
+                      value: (m.percent / 100).clamp(0, 1),
+                      minHeight: 7,
+                      backgroundColor: scheme.surfaceContainerHighest,
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        m.paused
+                            ? Colors.grey
+                            : m.percent >= 100
+                                ? MadarColors.error
+                                : m.percent >= 80
+                                    ? MadarColors.warning
+                                    : Color(m.colorValue),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+
+        const SizedBox(height: 12),
+
+        // Recent Events
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'آخر الأحداث',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                ),
+                const SizedBox(height: 10),
+                for (final ev in controller.events.take(4))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          margin: const EdgeInsets.only(top: 5),
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: switch (ev.severity) {
+                              EventSeverity.error => MadarColors.error,
+                              EventSeverity.warning => MadarColors.warning,
+                              EventSeverity.success => MadarColors.success,
+                              EventSeverity.info => scheme.secondary,
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(ev.message, style: const TextStyle(fontSize: 13)),
+                              Text(
+                                ev.timestamp,
+                                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                      color: scheme.onSurface.withValues(alpha: 0.55),
+                                    ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  void _showQrSheet(BuildContext context) {
+    final ssid = controller.wifi.guestEnabled
+        ? controller.wifi.guestSsid
+        : controller.wifi.ssid24;
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'مشاركة الواي فاي بـ QR',
+                style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+              ),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: QrImageView(
+                  data: controller.wifi.qrPayload,
+                  size: 190,
+                  backgroundColor: Colors.white,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                ssid,
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'امسح الكود بكاميرا الموبايل للاتصال الفوري بدون كتابة كلمة السر',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('تم'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SpeedStatBox extends StatelessWidget {
+  const _SpeedStatBox({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  final String label;
+  final String value;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurface.withValues(alpha: 0.65),
+                ),
+          ),
+          const SizedBox(height: 2),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(
+                value,
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: color,
+                ),
+              ),
+              const SizedBox(width: 4),
+              Text(
+                'Mbps',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _QuickActionCard extends StatelessWidget {
+  const _QuickActionCard({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.active,
+    required this.accent,
+    required this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final bool active;
+  final Color accent;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: active ? accent : scheme.outline),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: [
+                  Icon(icon, size: 20, color: accent),
+                  const Spacer(),
+                  if (active)
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: accent,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                ],
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13.5,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurface.withValues(alpha: 0.65),
+                          fontSize: 11.5,
+                        ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
