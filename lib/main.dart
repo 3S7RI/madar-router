@@ -1,31 +1,50 @@
 import 'package:material_ui/material_ui.dart';
+
 import 'screens/home_shell.dart';
+import 'screens/intro_screen.dart';
+import 'screens/onboarding_screen.dart';
 import 'state/madar_controller.dart';
 import 'theme/madar_theme.dart';
+import 'widgets/madar_logo.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(MadarApp(controller: MadarController()));
 }
 
-class MadarApp extends StatelessWidget {
+class MadarApp extends StatefulWidget {
   const MadarApp({super.key, required this.controller});
-
   final MadarController controller;
+  @override
+  State<MadarApp> createState() => _MadarAppState();
+}
+
+class _MadarAppState extends State<MadarApp> {
+  bool _introDone = false;
 
   @override
   Widget build(BuildContext context) {
+    final controller = widget.controller;
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
         return MaterialApp(
           title: 'مدَار — إدارة الواي فاي والجيجات',
           debugShowCheckedModeBanner: false,
-          locale: const Locale('ar'),
+          locale: Locale(controller.language),
           supportedLocales: const [Locale('ar'), Locale('en')],
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
           theme: MadarThemePalette.fromPalette(controller.palette),
-          home: HomeShell(controller: controller),
+          home: !_introDone
+              ? IntroScreen(onDone: () => setState(() => _introDone = true))
+              : !controller.loaded
+              ? const Scaffold(body: Center(child: CircularProgressIndicator()))
+              : controller.registered
+              ? ThemedBackground(
+                  palette: controller.palette,
+                  child: HomeShell(controller: controller),
+                )
+              : OnboardingScreen(controller: controller),
         );
       },
     );

@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../state/madar_controller.dart';
+import '../core/app_strings.dart';
 import '../theme/madar_theme.dart';
+import '../widgets/madar_logo.dart';
 import 'dashboard_screen.dart';
 import 'devices_screen.dart';
 import 'members_screen.dart';
@@ -31,22 +34,14 @@ class _HomeShellState extends State<HomeShell> {
     final c = widget.controller;
     final scheme = Theme.of(context).colorScheme;
     final intrudersCount = c.intruders.length;
+    final s = S(c.language);
 
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 16,
         title: Row(
           children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: scheme.surface,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: scheme.outline),
-              ),
-              child: Icon(Icons.radar_rounded, color: scheme.primary, size: 22),
-            ),
+            const MadarLogo(size: 36, radius: 10),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
@@ -57,7 +52,10 @@ class _HomeShellState extends State<HomeShell> {
                     children: [
                       const Text(
                         'مدَار',
-                        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 17,
+                        ),
                       ),
                       const SizedBox(width: 8),
                       Container(
@@ -70,7 +68,7 @@ class _HomeShellState extends State<HomeShell> {
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Text(
-                          c.driverId == 'simulator' ? 'وضع المحاكي' : 'متصل',
+                          s.connected,
                           style: const TextStyle(
                             fontSize: 10.5,
                             fontWeight: FontWeight.w700,
@@ -83,9 +81,9 @@ class _HomeShellState extends State<HomeShell> {
                   Text(
                     '${c.routerModel} • ${c.routerHost}',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurface.withValues(alpha: 0.65),
-                          fontSize: 11.5,
-                        ),
+                      color: scheme.onSurface.withValues(alpha: 0.65),
+                      fontSize: 11.5,
+                    ),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ],
@@ -99,7 +97,9 @@ class _HomeShellState extends State<HomeShell> {
             onPressed: () {
               c.simulateTrafficBurst();
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('تم تحديث القراءة الحية (+0.6 GB)')),
+                const SnackBar(
+                  content: Text('تم تحديث القراءة الحية (+0.6 GB)'),
+                ),
               );
             },
             icon: const Icon(Icons.bolt_rounded),
@@ -108,7 +108,9 @@ class _HomeShellState extends State<HomeShell> {
             tooltip: 'تبديل الوضع الليلي / النهاري',
             onPressed: c.toggleTheme,
             icon: Icon(
-              c.isDarkMode ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+              c.isDarkMode
+                  ? Icons.light_mode_outlined
+                  : Icons.dark_mode_outlined,
             ),
           ),
           IconButton(
@@ -136,15 +138,15 @@ class _HomeShellState extends State<HomeShell> {
         selectedIndex: _tabIndex,
         onDestinationSelected: (i) => setState(() => _tabIndex = i),
         destinations: [
-          const NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home_rounded),
-            label: 'الرئيسية',
+          NavigationDestination(
+            icon: const Icon(Icons.home_outlined),
+            selectedIcon: const Icon(Icons.home_rounded),
+            label: s.home,
           ),
-          const NavigationDestination(
-            icon: Icon(Icons.groups_outlined),
-            selectedIcon: Icon(Icons.groups_rounded),
-            label: 'الأعضاء',
+          NavigationDestination(
+            icon: const Icon(Icons.groups_outlined),
+            selectedIcon: const Icon(Icons.groups_rounded),
+            label: s.members,
           ),
           NavigationDestination(
             icon: Badge(
@@ -157,17 +159,17 @@ class _HomeShellState extends State<HomeShell> {
               label: Text('$intrudersCount'),
               child: const Icon(Icons.devices_rounded),
             ),
-            label: 'الأجهزة',
+            label: s.devices,
           ),
-          const NavigationDestination(
-            icon: Icon(Icons.wifi_outlined),
-            selectedIcon: Icon(Icons.wifi_rounded),
-            label: 'الشبكة',
+          NavigationDestination(
+            icon: const Icon(Icons.wifi_outlined),
+            selectedIcon: const Icon(Icons.wifi_rounded),
+            label: s.network,
           ),
-          const NavigationDestination(
-            icon: Icon(Icons.settings_outlined),
-            selectedIcon: Icon(Icons.settings_rounded),
-            label: 'الإعدادات',
+          NavigationDestination(
+            icon: const Icon(Icons.settings_outlined),
+            selectedIcon: const Icon(Icons.settings_rounded),
+            label: s.settings,
           ),
         ],
       ),

@@ -1,4 +1,5 @@
 import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 
 class BundleGauge extends StatelessWidget {
@@ -7,15 +8,18 @@ class BundleGauge extends StatelessWidget {
     required this.percent,
     required this.color,
     this.size = 108,
+    this.strokeWidth = 9,
   });
 
   final int percent;
   final Color color;
   final double size;
+  final double strokeWidth;
 
   @override
   Widget build(BuildContext context) {
-    final trackColor = Theme.of(context).colorScheme.outline.withValues(alpha: 0.4);
+    final trackColor = Theme.of(context).colorScheme.outline
+        .withValues(alpha: 0.4);
     return SizedBox(
       width: size,
       height: size,
@@ -24,6 +28,7 @@ class BundleGauge extends StatelessWidget {
           progress: (percent / 100).clamp(0.0, 1.0),
           color: color,
           trackColor: trackColor,
+          strokeWidth: strokeWidth,
         ),
         child: Center(
           child: Column(
@@ -31,18 +36,15 @@ class BundleGauge extends StatelessWidget {
             children: [
               Text(
                 '$percent%',
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
+                style: Theme.of(context).textTheme.titleLarge
+                    ?.copyWith(fontWeight: FontWeight.w800),
               ),
               Text(
                 'مستهلك',
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .onSurface
-                          .withValues(alpha: 0.65),
-                    ),
+                  color: Theme.of(context).colorScheme.onSurface
+                      .withValues(alpha: 0.65),
+                ),
               ),
             ],
           ),
@@ -57,16 +59,19 @@ class _GaugePainter extends CustomPainter {
     required this.progress,
     required this.color,
     required this.trackColor,
+    this.strokeWidth = 9,
   });
 
   final double progress;
   final Color color;
   final Color trackColor;
+  final double strokeWidth;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final stroke = 9.0;
-    final rect = Offset(stroke / 2, stroke / 2) &
+    final stroke = strokeWidth;
+    final rect =
+        Offset(stroke / 2, stroke / 2) &
         Size(size.width - stroke, size.height - stroke);
 
     final trackPaint = Paint()
@@ -85,7 +90,10 @@ class _GaugePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _GaugePainter old) =>
-      old.progress != progress || old.color != color || old.trackColor != trackColor;
+      old.progress != progress ||
+      old.color != color ||
+      old.trackColor != trackColor ||
+      old.strokeWidth != strokeWidth;
 }
 
 class LiveSpeedChart extends StatelessWidget {
@@ -160,7 +168,8 @@ class _SpeedChartPainter extends CustomPainter {
     final path = Path();
     for (var i = 0; i < values.length; i++) {
       final x = pad + (i / (values.length - 1)) * (size.width - pad * 2);
-      final y = size.height - pad - (values[i] / maxVal) * (size.height - pad * 2);
+      final y =
+          size.height - pad - (values[i] / maxVal) * (size.height - pad * 2);
       if (i == 0) {
         path.moveTo(x, y);
       } else {
@@ -194,5 +203,7 @@ class _SpeedChartPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _SpeedChartPainter old) =>
-      old.download != download || old.upload != upload || old.downColor != downColor;
+      old.download != download ||
+      old.upload != upload ||
+      old.downColor != downColor;
 }

@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+
+import '../core/qr_crypto.dart';
 import '../core/dns_presets.dart';
 import '../drivers/router_driver.dart';
 import '../models/network_models.dart';
@@ -62,7 +64,13 @@ class _NetworkScreenState extends State<NetworkScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final labels = ['واي فاي و QR', 'الـ DNS', 'دكتور الخط', 'الأتمتة', 'الراوتر'];
+    final labels = [
+      'واي فاي و QR',
+      'الـ DNS',
+      'دكتور الخط',
+      'الأتمتة',
+      'الراوتر',
+    ];
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
       children: [
@@ -135,7 +143,9 @@ class _NetworkScreenState extends State<NetworkScreen> {
                 TextField(
                   controller: _ssid24Ctrl,
                   onChanged: (v) => w.ssid24 = v,
-                  decoration: const InputDecoration(labelText: 'اسم الشبكة (SSID)'),
+                  decoration: const InputDecoration(
+                    labelText: 'اسم الشبكة (SSID)',
+                  ),
                 ),
                 const SizedBox(height: 10),
                 TextField(
@@ -150,14 +160,18 @@ class _NetworkScreenState extends State<NetworkScreen> {
                             ? Icons.visibility_off_outlined
                             : Icons.visibility_outlined,
                       ),
-                      onPressed: () => setState(() => _showPass24 = !_showPass24),
+                      onPressed: () =>
+                          setState(() => _showPass24 = !_showPass24),
                     ),
                   ),
                 ),
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
                   value: w.hidden24,
-                  title: const Text('إخفاء الشبكة عن البحث', style: TextStyle(fontSize: 13)),
+                  title: const Text(
+                    'إخفاء الشبكة عن البحث',
+                    style: TextStyle(fontSize: 13),
+                  ),
                   onChanged: (v) {
                     w.hidden24 = v ?? false;
                     c.saveWifiSettings();
@@ -204,7 +218,9 @@ class _NetworkScreenState extends State<NetworkScreen> {
                 TextField(
                   controller: _ssid5Ctrl,
                   onChanged: (v) => w.ssid5 = v,
-                  decoration: const InputDecoration(labelText: 'اسم الشبكة (SSID)'),
+                  decoration: const InputDecoration(
+                    labelText: 'اسم الشبكة (SSID)',
+                  ),
                 ),
                 const SizedBox(height: 10),
                 TextField(
@@ -267,7 +283,10 @@ class _NetworkScreenState extends State<NetworkScreen> {
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: QrImageView(
-                    data: w.qrPayload,
+                    data: MadarQrCrypto.encode(
+                      ssid: w.guestEnabled ? w.guestSsid : w.ssid24,
+                      password: w.guestEnabled ? w.guestPass : w.pass24,
+                    ),
                     size: 164,
                     backgroundColor: Colors.white,
                   ),
@@ -284,7 +303,9 @@ class _NetworkScreenState extends State<NetworkScreen> {
                     onPressed: () {
                       c.saveWifiSettings();
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('تم حفظ وتطبيق إعدادات الواي فاي')),
+                        const SnackBar(
+                          content: Text('تم حفظ وتطبيق إعدادات الواي فاي'),
+                        ),
                       );
                     },
                     child: const Text('حفظ إعدادات الواي فاي'),
@@ -314,7 +335,10 @@ class _NetworkScreenState extends State<NetworkScreen> {
                     children: [
                       Text(
                         'أوضاع DNS والحماية الجاهزة',
-                        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15,
+                        ),
                       ),
                       Text(
                         'بدّل بين الحماية العائلية ومنع الإعلانات وأقل بينج بضغطة.',
@@ -340,19 +364,19 @@ class _NetworkScreenState extends State<NetworkScreen> {
         for (final p in kDnsPresets) ...[
           Card(
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(c.palette.cardRadius),
               side: BorderSide(
                 color: c.activeDnsId == p.id ? scheme.primary : scheme.outline,
                 width: c.activeDnsId == p.id ? 1.6 : 1,
               ),
             ),
             child: InkWell(
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(c.palette.cardRadius),
               onTap: () {
                 c.applyDns(p.id);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('تم تفعيل ${p.name}')),
-                );
+                ScaffoldMessenger.of(
+                  context,
+                ).showSnackBar(SnackBar(content: Text('تم تفعيل ${p.name}')));
               },
               child: Padding(
                 padding: const EdgeInsets.all(16),
@@ -398,8 +422,8 @@ class _NetworkScreenState extends State<NetworkScreen> {
                     Text(
                       p.description,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurface.withValues(alpha: 0.72),
-                          ),
+                        color: scheme.onSurface.withValues(alpha: 0.72),
+                      ),
                     ),
                     const SizedBox(height: 10),
                     Row(
@@ -453,7 +477,10 @@ class _NetworkScreenState extends State<NetworkScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('تشخيص جودة الخط الأرضي', style: TextStyle(fontSize: 12)),
+                      const Text(
+                        'تشخيص جودة الخط الأرضي',
+                        style: TextStyle(fontSize: 12),
+                      ),
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.baseline,
                         textBaseline: TextBaseline.alphabetic,
@@ -478,12 +505,17 @@ class _NetworkScreenState extends State<NetworkScreen> {
                 ),
                 OutlinedButton(
                   onPressed: c.toggleWeakLineSimulation,
-                  child: Text(c.weakLineSimulated ? 'خط ممتاز' : 'جرّب خط ضعيف'),
+                  child: Text(
+                    c.weakLineSimulated ? 'خط ممتاز' : 'جرّب خط ضعيف',
+                  ),
                 ),
               ],
             ),
             const SizedBox(height: 8),
-            Text(line.summary, style: const TextStyle(fontSize: 13, height: 1.45)),
+            Text(
+              line.summary,
+              style: const TextStyle(fontSize: 13, height: 1.45),
+            ),
             const SizedBox(height: 14),
             GridView.count(
               crossAxisCount: 2,
@@ -494,8 +526,14 @@ class _NetworkScreenState extends State<NetworkScreen> {
               childAspectRatio: 2.1,
               children: [
                 _DoctorStatTile('SNR Down', '${line.stats.snrDown} dB'),
-                _DoctorStatTile('Attenuation', '${line.stats.attenuationDown} dB'),
-                _DoctorStatTile('أقصى سرعة للخط', '${line.stats.maxDownMbps} Mbps'),
+                _DoctorStatTile(
+                  'Attenuation',
+                  '${line.stats.attenuationDown} dB',
+                ),
+                _DoctorStatTile(
+                  'أقصى سرعة للخط',
+                  '${line.stats.maxDownMbps} Mbps',
+                ),
                 _DoctorStatTile('أخطاء CRC', '${line.stats.crcErrors}'),
               ],
             ),
@@ -520,18 +558,27 @@ class _NetworkScreenState extends State<NetworkScreen> {
                     ),
                     const SizedBox(height: 4),
                     for (final i in line.issues)
-                      Text('• $i', style: const TextStyle(fontSize: 12.5, height: 1.5)),
+                      Text(
+                        '• $i',
+                        style: const TextStyle(fontSize: 12.5, height: 1.5),
+                      ),
                   ],
                 ),
               ),
             ],
             const SizedBox(height: 14),
-            const Text('توصيات دكتور الخط:', style: TextStyle(fontWeight: FontWeight.w700)),
+            const Text(
+              'توصيات دكتور الخط:',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
             const SizedBox(height: 6),
             for (final t in line.tips)
               Padding(
                 padding: const EdgeInsets.only(bottom: 4),
-                child: Text('• $t', style: const TextStyle(fontSize: 12.5, height: 1.5)),
+                child: Text(
+                  '• $t',
+                  style: const TextStyle(fontSize: 12.5, height: 1.5),
+                ),
               ),
           ],
         ),
@@ -554,7 +601,10 @@ class _NetworkScreenState extends State<NetworkScreen> {
                     children: [
                       Text(
                         'الجداول الزمنية والأتمتة',
-                        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15,
+                        ),
                       ),
                       Text(
                         'افصل النت تلقائياً وقت النوم أو خفّض السرعة وقت المذاكرة.',
@@ -639,7 +689,9 @@ class _NetworkScreenState extends State<NetworkScreen> {
                 const SizedBox(height: 12),
                 TextField(
                   controller: _hostCtrl,
-                  decoration: const InputDecoration(labelText: 'عنوان الراوتر (IP)'),
+                  decoration: const InputDecoration(
+                    labelText: 'عنوان الراوتر (IP)',
+                  ),
                 ),
                 const SizedBox(height: 10),
                 Row(
@@ -647,7 +699,9 @@ class _NetworkScreenState extends State<NetworkScreen> {
                     Expanded(
                       child: TextField(
                         controller: _userCtrl,
-                        decoration: const InputDecoration(labelText: 'اسم المستخدم'),
+                        decoration: const InputDecoration(
+                          labelText: 'اسم المستخدم',
+                        ),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -655,7 +709,9 @@ class _NetworkScreenState extends State<NetworkScreen> {
                       child: TextField(
                         controller: _passCtrl,
                         obscureText: true,
-                        decoration: const InputDecoration(labelText: 'كلمة السر'),
+                        decoration: const InputDecoration(
+                          labelText: 'كلمة السر',
+                        ),
                       ),
                     ),
                   ],
@@ -688,7 +744,9 @@ class _NetworkScreenState extends State<NetworkScreen> {
                           },
                     icon: const Icon(Icons.link_rounded),
                     label: Text(
-                      c.isConnecting ? 'جاري الاتصال...' : 'اختبار والاتصال بالراوتر',
+                      c.isConnecting
+                          ? 'جاري الاتصال...'
+                          : 'اختبار والاتصال بالراوتر',
                     ),
                   ),
                 ),
@@ -700,14 +758,14 @@ class _NetworkScreenState extends State<NetworkScreen> {
         for (final meta in DriverRegistry.catalog) ...[
           Card(
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(c.palette.cardRadius),
               side: BorderSide(
                 color: c.driverId == meta.id ? scheme.primary : scheme.outline,
                 width: c.driverId == meta.id ? 1.6 : 1,
               ),
             ),
             child: InkWell(
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(c.palette.cardRadius),
               onTap: () async {
                 _hostCtrl.text = meta.defaultHost;
                 final res = await c.connectRouter(
@@ -717,9 +775,8 @@ class _NetworkScreenState extends State<NetworkScreen> {
                   password: _passCtrl.text,
                 );
                 if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(res.message)),
-                  );
+                  ScaffoldMessenger.of(context)
+                      .showSnackBar(SnackBar(content: Text(res.message)));
                 }
               },
               child: Padding(
@@ -779,7 +836,9 @@ class _NetworkScreenState extends State<NetworkScreen> {
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-                        content: Text('تم نسخ النسخة الاحتياطية JSON إلى الحافظة'),
+                        content: Text(
+                          'تم نسخ النسخة الاحتياطية JSON إلى الحافظة',
+                        ),
                       ),
                     );
                   }
@@ -799,7 +858,9 @@ class _NetworkScreenState extends State<NetworkScreen> {
                   await c.resetAll();
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('تمت إعادة تعيين البيانات التجريبية')),
+                      const SnackBar(
+                        content: Text('تمت إعادة تعيين البيانات التجريبية'),
+                      ),
                     );
                   }
                 },
@@ -838,9 +899,8 @@ class _NetworkScreenState extends State<NetworkScreen> {
               children: [
                 Text(
                   'إضافة قاعدة أتمتة جديدة',
-                  style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
+                  style: Theme.of(ctx).textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -855,14 +915,19 @@ class _NetworkScreenState extends State<NetworkScreen> {
                 const SizedBox(height: 10),
                 TextField(
                   controller: timeCtrl,
-                  decoration: const InputDecoration(labelText: 'الفترة الزمنية'),
+                  decoration: const InputDecoration(
+                    labelText: 'الفترة الزمنية',
+                  ),
                 ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
                   initialValue: action,
                   decoration: const InputDecoration(labelText: 'الإجراء'),
                   items: const [
-                    DropdownMenuItem(value: 'فصل الإنترنت', child: Text('فصل الإنترنت')),
+                    DropdownMenuItem(
+                      value: 'فصل الإنترنت',
+                      child: Text('فصل الإنترنت'),
+                    ),
                     DropdownMenuItem(
                       value: 'تحديد السرعة 2 Mbps',
                       child: Text('تحديد السرعة 2 Mbps'),

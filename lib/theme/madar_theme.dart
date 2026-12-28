@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+
 import 'madar_themes.dart';
 
 class MadarColors {
@@ -88,7 +89,10 @@ class MadarTheme {
           borderRadius: BorderRadius.circular(12),
           borderSide: const BorderSide(color: MadarColors.primary, width: 1.5),
         ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 12,
+        ),
       ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: MadarColors.darkCardAlt,
@@ -168,7 +172,10 @@ class MadarTheme {
           borderRadius: BorderRadius.circular(12),
           borderSide: const BorderSide(color: Color(0xFF059669), width: 1.5),
         ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 12,
+        ),
       ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: const Color(0xFF0F172A),
@@ -179,7 +186,6 @@ class MadarTheme {
     );
   }
 }
-
 
 class MadarThemePalette {
   static ThemeData fromPalette(MadarPalette p) {
@@ -212,13 +218,16 @@ class MadarThemePalette {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: BorderSide(color: p.border),
+          borderRadius: BorderRadius.circular(p.cardRadius),
+          side: BorderSide(color: p.border, width: p.borderWidth),
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: p.card,
         indicatorColor: p.primary.withValues(alpha: 0.18),
+        indicatorShape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(p.buttonRadius),
+        ),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return TextStyle(
@@ -236,37 +245,70 @@ class MadarThemePalette {
         filled: true,
         fillColor: p.background,
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(p.buttonRadius),
           borderSide: BorderSide(color: p.border),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(p.buttonRadius),
           borderSide: BorderSide(color: p.border),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(p.buttonRadius),
           borderSide: BorderSide(color: p.primary, width: 1.5),
         ),
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 12,
+        ),
       ),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith(
           (s) => s.contains(WidgetState.selected) ? Colors.white : p.muted,
         ),
         trackColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected)
-              ? p.primary
-              : p.cardAlt,
+          (s) => s.contains(WidgetState.selected) ? p.primary : p.cardAlt,
         ),
       ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(p.buttonRadius),
+          ),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(p.buttonRadius),
+          ),
+          side: BorderSide(color: p.border, width: p.borderWidth),
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(p.buttonRadius),
+          side: BorderSide(color: p.border, width: p.borderWidth),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(p.cardRadius),
+          side: BorderSide(color: p.border, width: p.borderWidth),
+        ),
+      ),
+      sliderTheme: SliderThemeData(
+        activeTrackColor: p.primary,
+        thumbColor: p.primary,
+        trackHeight: p.gaugeWidth / 3,
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(color: p.primary),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: p.cardAlt,
         contentTextStyle: TextStyle(color: p.onSurface),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: p.border),
+          borderRadius: BorderRadius.circular(p.buttonRadius),
+          side: BorderSide(color: p.border, width: p.borderWidth),
         ),
       ),
     );

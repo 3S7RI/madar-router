@@ -1,10 +1,13 @@
 import 'dart:convert';
 import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../core/dns_presets.dart';
 import '../core/line_doctor.dart';
 import '../core/quota_engine.dart';
+import '../core/qr_crypto.dart';
 import '../drivers/router_driver.dart';
 import '../models/network_models.dart';
 import '../theme/madar_themes.dart';
@@ -14,6 +17,9 @@ class MadarController extends ChangeNotifier {
     _seedDefaults();
     if (loadPersisted) {
       _loadFromDisk();
+    } else {
+      loaded = true;
+      registered = true;
     }
   }
 
@@ -21,6 +27,15 @@ class MadarController extends ChangeNotifier {
   final Random _rng = Random();
 
   String themeId = 'sapphire';
+  String language = 'ar';
+  bool registered = false;
+  bool loaded = false;
+  DateTime? guestExpiresAt;
+  String guestTempPassword = '';
+  bool get guestExpired =>
+      guestExpiresAt != null && DateTime.now().isAfter(guestExpiresAt!);
+  bool get guestActive =>
+      wifi.guestEnabled && guestExpiresAt != null && !guestExpired;
   bool notificationsEnabled = true;
   bool intruderAlertsEnabled = true;
 
@@ -57,20 +72,42 @@ class MadarController extends ChangeNotifier {
   List<ScheduleRule> schedules = [];
   List<RouterEvent> events = [];
   List<double> downHistory = [
-    14.2, 16.8, 19.4, 24.1, 22.0, 18.7, 25.3, 27.9, 23.6, 20.8, 26.2, 24.4,
+    14.2,
+    16.8,
+    19.4,
+    24.1,
+    22.0,
+    18.7,
+    25.3,
+    27.9,
+    23.6,
+    20.8,
+    26.2,
+    24.4,
   ];
   List<double> upHistory = [
-    2.1, 2.4, 3.0, 2.8, 3.6, 2.2, 2.9, 3.8, 3.1, 2.5, 3.3, 2.7,
+    2.1,
+    2.4,
+    3.0,
+    2.8,
+    3.6,
+    2.2,
+    2.9,
+    3.8,
+    3.1,
+    2.5,
+    3.3,
+    2.7,
   ];
 
   RouterDriverMeta get currentDriverMeta => DriverRegistry.metaById(driverId);
 
   QuotaForecast get forecast => QuotaEngine.forecast(
-        usedGB: usedGB,
-        planGB: planGB,
-        cycleDay: cycleDay,
-        cycleLength: cycleLength,
-      );
+    usedGB: usedGB,
+    planGB: planGB,
+    cycleDay: cycleDay,
+    cycleLength: cycleLength,
+  );
 
   List<NetworkDevice> get activeDevices =>
       devices.where((d) => d.online && !d.blocked).toList();
@@ -79,7 +116,10 @@ class MadarController extends ChangeNotifier {
       devices.where((d) => d.unknown && !d.blocked).toList();
 
   double get currentDownMbps {
-    final sum = activeDevices.fold<double>(0, (s, d) => s + d.effectiveDownMbps);
+    final sum = activeDevices.fold<double>(
+      0,
+      (s, d) => s + d.effectiveDownMbps,
+    );
     final cap = nightSaver ? maxDownMbps * 0.5 : maxDownMbps;
     return min(cap, sum);
   }
@@ -403,6 +443,104 @@ class MadarController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setLanguage(String lang) {
+    language = lang == 'en' ? 'en' : 'ar';
+    _saveToDisk();
+    notifyListeners();
+  }
+
+  /// First-time network registration: clears all demo/seed data so the app
+  /// never shows fake info, then stores the user's real network locally.
+  Future<DriverConnectionResult> registerNetwork({
+    required String newDriverId,
+    required String host,
+    required String username,
+    required String password,
+    required String ssid,
+    required String wifiPassword,
+    required double plan,
+    bool saveAnyway = false,
+  }) async {
+    final result = await connectRouter(
+      newDriverId: newDriverId,
+      host: host,
+      username: username,
+      password: password,
+    );
+    if (!result.ok && !saveAnyway) return result;
+    driverId = newDriverId;
+    routerHost = host.trim().isEmpty ? '192.168.1.1' : host.trim();
+    routerUsername = username.trim().isEmpty ? 'admin' : username.trim();
+    routerPassword = password;
+    if (result.detectedModel != null) routerModel = result.detectedModel!;
+    planGB = plan > 0 ? plan : planGB;
+    // No fake info: wipe seeded demo members/devices/events/usage.
+    members = [];
+    devices = [];
+    schedules = [];
+    events = [];
+    usedGB = 0;
+    downHistory = List.filled(12, 0);
+    upHistory = List.filled(12, 0);
+    wifi.ssid24 = ssid.trim().isEmpty ? wifi.ssid24 : ssid.trim();
+    wifi.pass24 = wifiPassword;
+    wifi.guestEnabled = false;
+    guestExpiresAt = null;
+    guestTempPassword = '';
+    registered = true;
+    _log('تم تسجيل شبكتك في مدَار.', EventSeverity.success);
+    _saveToDisk();
+    notifyListeners();
+    return result;
+  }
+
+  /// Temporary guest access: new temp password + expiry. Router-side cutoff
+  /// only happens if the driver supports guest Wi-Fi control; otherwise the
+  /// UI must say the password has to be changed on the router at expiry.
+  String createTemporaryGuest(Duration duration) {
+    guestTempPassword = MadarQrCrypto.tempPassword();
+    wifi.guestPass = guestTempPassword;
+    wifi.guestEnabled = true;
+    guestExpiresAt = DateTime.now().add(duration);
+    _log(
+      'تم إنشاء وصول ضيف مؤقت حتى ${guestExpiresAt!.hour}:${guestExpiresAt!.minute.toString().padLeft(2, '0')}.',
+      EventSeverity.info,
+    );
+    _saveToDisk();
+    notifyListeners();
+    return guestTempPassword;
+  }
+
+  void expireGuestIfNeeded() {
+    if (guestExpired && wifi.guestEnabled) {
+      wifi.guestEnabled = false;
+      _log('انتهت مدة وصول الضيف المؤقت.', EventSeverity.warning);
+      _saveToDisk();
+      notifyListeners();
+    }
+  }
+
+  void updateMemberQuota({
+    required String id,
+    required double monthlyGB,
+    required double dailyGB,
+    required QuotaAction action,
+    required bool paused,
+  }) {
+    final m = memberById(id);
+    if (m == null) return;
+    m
+      ..monthlyGB = monthlyGB
+      ..dailyGB = dailyGB
+      ..action = action;
+    if (m.paused != paused) {
+      toggleMemberPaused(id);
+    }
+    _log('تم تحديث تحكم ${m.name}: $monthlyGB GB شهرياً.', EventSeverity.info);
+    _saveToDisk();
+    notifyListeners();
+  }
+
   void setDeviceBlocked(String mac, bool blocked) {
     final d = devices.where((x) => x.mac == mac).firstOrNull;
     if (d == null) return;
@@ -547,8 +685,12 @@ class MadarController extends ChangeNotifier {
   }
 
   void simulateTrafficBurst() {
-    final nextDown = double.parse((14 + _rng.nextDouble() * 14).toStringAsFixed(1));
-    final nextUp = double.parse((1.8 + _rng.nextDouble() * 2.2).toStringAsFixed(1));
+    final nextDown = double.parse(
+      (14 + _rng.nextDouble() * 14).toStringAsFixed(1),
+    );
+    final nextUp = double.parse(
+      (1.8 + _rng.nextDouble() * 2.2).toStringAsFixed(1),
+    );
     downHistory = [...downHistory.sublist(1), nextDown];
     upHistory = [...upHistory.sublist(1), nextUp];
     usedGB = double.parse(min(planGB, usedGB + 0.6).toStringAsFixed(1));
@@ -669,7 +811,8 @@ class MadarController extends ChangeNotifier {
       routerHost = host.trim().isEmpty ? '192.168.1.1' : host.trim();
       routerUsername = username;
       routerPassword = password;
-      routerModel = result.detectedModel ?? DriverRegistry.metaById(newDriverId).vendor;
+      routerModel =
+          result.detectedModel ?? DriverRegistry.metaById(newDriverId).vendor;
       _log(result.message, EventSeverity.success);
     } else {
       _log(result.message, EventSeverity.warning);
@@ -704,6 +847,9 @@ class MadarController extends ChangeNotifier {
     activeDnsId = 'family';
     weakLineSimulated = false;
     themeId = 'sapphire';
+    registered = false;
+    guestExpiresAt = null;
+    guestTempPassword = '';
     notificationsEnabled = true;
     intruderAlertsEnabled = true;
     await _saveToDisk();
@@ -711,22 +857,28 @@ class MadarController extends ChangeNotifier {
   }
 
   Map<String, dynamic> _toJson() => {
-        'themeId': themeId,
-        'notificationsEnabled': notificationsEnabled,
-        'intruderAlertsEnabled': intruderAlertsEnabled,
-        'driverId': driverId,
-        'routerHost': routerHost,
-        'routerModel': routerModel,
-        'planGB': planGB,
-        'usedGB': usedGB,
-        'nightSaver': nightSaver,
-        'activeDnsId': activeDnsId,
-        'wifi': wifi.toJson(),
-        'members': members.map((m) => m.toJson()).toList(),
-        'devices': devices.map((d) => d.toJson()).toList(),
-        'schedules': schedules.map((s) => s.toJson()).toList(),
-        'events': events.map((e) => e.toJson()).toList(),
-      };
+    'themeId': themeId,
+    'language': language,
+    'registered': registered,
+    'routerUsername': routerUsername,
+    'routerPassword': routerPassword,
+    'guestExpiresAt': guestExpiresAt?.millisecondsSinceEpoch,
+    'guestTempPassword': guestTempPassword,
+    'notificationsEnabled': notificationsEnabled,
+    'intruderAlertsEnabled': intruderAlertsEnabled,
+    'driverId': driverId,
+    'routerHost': routerHost,
+    'routerModel': routerModel,
+    'planGB': planGB,
+    'usedGB': usedGB,
+    'nightSaver': nightSaver,
+    'activeDnsId': activeDnsId,
+    'wifi': wifi.toJson(),
+    'members': members.map((m) => m.toJson()).toList(),
+    'devices': devices.map((d) => d.toJson()).toList(),
+    'schedules': schedules.map((s) => s.toJson()).toList(),
+    'events': events.map((e) => e.toJson()).toList(),
+  };
 
   Future<void> _saveToDisk() async {
     try {
@@ -739,14 +891,28 @@ class MadarController extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_storageKey);
-      if (raw == null || raw.isEmpty) return;
+      if (raw == null || raw.isEmpty) {
+        loaded = true;
+        notifyListeners();
+        return;
+      }
       final map = jsonDecode(raw) as Map<String, dynamic>;
-      themeId = (map['themeId'] as String?) ??
+      themeId =
+          (map['themeId'] as String?) ??
           (((map['isDarkMode'] as bool?) ?? true) ? 'sapphire' : 'arctic');
       notificationsEnabled = (map['notificationsEnabled'] as bool?) ?? true;
-      intruderAlertsEnabled =
-          (map['intruderAlertsEnabled'] as bool?) ?? true;
+      intruderAlertsEnabled = (map['intruderAlertsEnabled'] as bool?) ?? true;
+      language = (map['language'] as String?) ?? 'ar';
       driverId = (map['driverId'] as String?) ?? 'simulator';
+      // Existing real-router installs skip onboarding; simulator/demo does not.
+      registered = (map['registered'] as bool?) ?? (driverId != 'simulator');
+      routerUsername = (map['routerUsername'] as String?) ?? 'admin';
+      routerPassword = (map['routerPassword'] as String?) ?? '';
+      final gExp = map['guestExpiresAt'] as int?;
+      guestExpiresAt = gExp == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(gExp);
+      guestTempPassword = (map['guestTempPassword'] as String?) ?? '';
       routerHost = (map['routerHost'] as String?) ?? '192.168.1.1';
       routerModel = (map['routerModel'] as String?) ?? 'WE DG8045';
       planGB = (map['planGB'] as num?)?.toDouble() ?? 200;
@@ -776,7 +942,12 @@ class MadarController extends ChangeNotifier {
             .map((e) => RouterEvent.fromJson(e as Map<String, dynamic>))
             .toList();
       }
+      loaded = true;
+      expireGuestIfNeeded();
       notifyListeners();
-    } catch (_) {}
+    } catch (_) {
+      loaded = true;
+      notifyListeners();
+    }
   }
 }

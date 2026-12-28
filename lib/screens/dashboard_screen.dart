@@ -1,6 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+
+import '../core/app_strings.dart';
+import '../core/qr_crypto.dart';
 import '../models/network_models.dart';
+import 'guest_qr_screen.dart';
 import '../state/madar_controller.dart';
 import '../theme/madar_theme.dart';
 import '../widgets/speed_chart.dart';
@@ -24,8 +28,8 @@ class DashboardScreen extends StatelessWidget {
     final gaugeColor = fc.percentUsed >= 90
         ? MadarColors.error
         : fc.percentUsed >= 75
-            ? MadarColors.warning
-            : scheme.primary;
+        ? MadarColors.warning
+        : scheme.primary;
 
     final sortedMembers = [...controller.members]
       ..sort((a, b) => b.percent.compareTo(a.percent));
@@ -36,7 +40,9 @@ class DashboardScreen extends StatelessWidget {
         if (intruders.isNotEmpty) ...[
           Card(
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(
+                controller.palette.cardRadius,
+              ),
               side: const BorderSide(color: MadarColors.error),
             ),
             child: Padding(
@@ -50,8 +56,10 @@ class DashboardScreen extends StatelessWidget {
                       color: MadarColors.error.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Icon(Icons.warning_amber_rounded,
-                        color: MadarColors.error),
+                    child: const Icon(
+                      Icons.warning_amber_rounded,
+                      color: MadarColors.error,
+                    ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -67,7 +75,8 @@ class DashboardScreen extends StatelessWidget {
                         ),
                         Text(
                           '${intruders.first.ip} • ${intruders.first.mac}',
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
                                 color: scheme.onSurface.withValues(alpha: 0.7),
                               ),
                           overflow: TextOverflow.ellipsis,
@@ -84,7 +93,9 @@ class DashboardScreen extends StatelessWidget {
                     onPressed: () {
                       controller.setDeviceBlocked(intruders.first.mac, true);
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('تم حظر الجهاز الغريب فوراً')),
+                        const SnackBar(
+                          content: Text('تم حظر الجهاز الغريب فوراً'),
+                        ),
                       );
                     },
                     child: const Text('حظر'),
@@ -111,8 +122,11 @@ class DashboardScreen extends StatelessWidget {
                         children: [
                           Text(
                             'استهلاك الباقة الشهرية',
-                            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                                  color: scheme.onSurface.withValues(alpha: 0.65),
+                            style: Theme.of(context).textTheme.labelMedium
+                                ?.copyWith(
+                                  color: scheme.onSurface.withValues(
+                                    alpha: 0.65,
+                                  ),
                                 ),
                           ),
                           const SizedBox(height: 4),
@@ -130,12 +144,11 @@ class DashboardScreen extends StatelessWidget {
                               const SizedBox(width: 6),
                               Text(
                                 '/ ${fc.planGB.toStringAsFixed(0)} GB',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodyMedium
+                                style: Theme.of(context).textTheme.bodyMedium
                                     ?.copyWith(
-                                      color: scheme.onSurface
-                                          .withValues(alpha: 0.6),
+                                      color: scheme.onSurface.withValues(
+                                        alpha: 0.6,
+                                      ),
                                     ),
                               ),
                             ],
@@ -149,7 +162,11 @@ class DashboardScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    BundleGauge(percent: fc.percentUsed, color: gaugeColor),
+                    BundleGauge(
+                      percent: fc.percentUsed,
+                      color: gaugeColor,
+                      strokeWidth: controller.palette.gaugeWidth,
+                    ),
                   ],
                 ),
                 const SizedBox(height: 14),
@@ -177,9 +194,8 @@ class DashboardScreen extends StatelessWidget {
                           fc.willFinishEarly
                               ? 'توقع ذكي: على معدل ${fc.avgDailyGB.toStringAsFixed(1)} GB/يوم قد تنتهي الباقة قبل التجديد بـ ${fc.deficitDays} يوم. اجعل الاستهلاك ≤ ${fc.safeDailyGB.toStringAsFixed(1)} GB/يوم.'
                               : 'وضعك ممتاز: استهلاكك المتوازن (${fc.avgDailyGB.toStringAsFixed(1)} GB/يوم) يكفي حتى يوم التجديد.',
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                height: 1.45,
-                              ),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(height: 1.45),
                         ),
                       ),
                     ],
@@ -203,14 +219,17 @@ class DashboardScreen extends StatelessWidget {
                   children: [
                     const Text(
                       'السرعة اللحظية',
-                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                      ),
                     ),
                     const Spacer(),
                     Text(
                       '${controller.activeDevices.length} أجهزة نشطة',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurface.withValues(alpha: 0.65),
-                          ),
+                        color: scheme.onSurface.withValues(alpha: 0.65),
+                      ),
                     ),
                   ],
                 ),
@@ -267,9 +286,11 @@ class DashboardScreen extends StatelessWidget {
                 controller.toggleGuestWifi();
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text(controller.wifi.guestEnabled
-                        ? 'تم تشغيل واي فاي الضيوف'
-                        : 'تم إغلاق واي فاي الضيوف'),
+                    content: Text(
+                      controller.wifi.guestEnabled
+                          ? 'تم تشغيل واي فاي الضيوف'
+                          : 'تم إغلاق واي فاي الضيوف',
+                    ),
                   ),
                 );
               },
@@ -286,9 +307,11 @@ class DashboardScreen extends StatelessWidget {
                 controller.toggleNightSaver();
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text(controller.nightSaver
-                        ? 'تم تفعيل وضع التوفير الليلي'
-                        : 'تم إيقاف وضع التوفير الليلي'),
+                    content: Text(
+                      controller.nightSaver
+                          ? 'تم تفعيل وضع التوفير الليلي'
+                          : 'تم إيقاف وضع التوفير الليلي',
+                    ),
                   ),
                 );
               },
@@ -326,7 +349,10 @@ class DashboardScreen extends StatelessWidget {
                   children: [
                     const Text(
                       'استهلاك الأعضاء',
-                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                      ),
                     ),
                     const Spacer(),
                     TextButton(
@@ -351,8 +377,8 @@ class DashboardScreen extends StatelessWidget {
                       Text(
                         '${m.usedGB.toStringAsFixed(1)} / ${m.monthlyGB.toStringAsFixed(0)} GB',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: scheme.onSurface.withValues(alpha: 0.7),
-                            ),
+                          color: scheme.onSurface.withValues(alpha: 0.7),
+                        ),
                       ),
                     ],
                   ),
@@ -367,10 +393,10 @@ class DashboardScreen extends StatelessWidget {
                         m.paused
                             ? Colors.grey
                             : m.percent >= 100
-                                ? MadarColors.error
-                                : m.percent >= 80
-                                    ? MadarColors.warning
-                                    : Color(m.colorValue),
+                            ? MadarColors.error
+                            : m.percent >= 80
+                            ? MadarColors.warning
+                            : Color(m.colorValue),
                       ),
                     ),
                   ),
@@ -419,11 +445,17 @@ class DashboardScreen extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(ev.message, style: const TextStyle(fontSize: 13)),
+                              Text(
+                                ev.message,
+                                style: const TextStyle(fontSize: 13),
+                              ),
                               Text(
                                 ev.timestamp,
-                                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                      color: scheme.onSurface.withValues(alpha: 0.55),
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      color: scheme.onSurface.withValues(
+                                        alpha: 0.55,
+                                      ),
                                     ),
                               ),
                             ],
@@ -454,20 +486,26 @@ class DashboardScreen extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                'مشاركة الواي فاي بـ QR',
-                style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
+                S(controller.language).encryptedQr,
+                style: Theme.of(ctx).textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 16),
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(
+                    controller.palette.cardRadius,
+                  ),
                 ),
                 child: QrImageView(
-                  data: controller.wifi.qrPayload,
+                  data: MadarQrCrypto.encode(
+                    ssid: ssid,
+                    password: controller.wifi.guestEnabled
+                        ? controller.wifi.guestPass
+                        : controller.wifi.pass24,
+                  ),
                   size: 190,
                   backgroundColor: Colors.white,
                 ),
@@ -475,15 +513,38 @@ class DashboardScreen extends StatelessWidget {
               const SizedBox(height: 12),
               Text(
                 ssid,
-                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 15,
+                ),
               ),
               const SizedBox(height: 4),
-              const Text(
-                'امسح الكود بكاميرا الموبايل للاتصال الفوري بدون كتابة كلمة السر',
+              Text(
+                S(controller.language).t(
+                  'كاميرا عادية هتشوف نص مشفر بس، الباسورد مش بيظهر. يفتح بتطبيق مدَار فقط.',
+                  'A normal camera sees only encrypted text; the password never shows.',
+                ),
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 12),
               ),
               const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => GuestQrScreen(controller: controller),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.timer_outlined),
+                  label: Text(S(controller.language).guestQr),
+                ),
+              ),
+              const SizedBox(height: 8),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton(
@@ -524,9 +585,8 @@ class _SpeedStatBox extends StatelessWidget {
         children: [
           Text(
             label,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurface.withValues(alpha: 0.65),
-                ),
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: scheme.onSurface.withValues(alpha: 0.65)),
           ),
           const SizedBox(height: 2),
           Row(
@@ -542,10 +602,7 @@ class _SpeedStatBox extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 4),
-              Text(
-                'Mbps',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
+              Text('Mbps', style: Theme.of(context).textTheme.bodySmall),
             ],
           ),
         ],
@@ -619,9 +676,9 @@ class _QuickActionCard extends StatelessWidget {
                   Text(
                     subtitle,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurface.withValues(alpha: 0.65),
-                          fontSize: 11.5,
-                        ),
+                      color: scheme.onSurface.withValues(alpha: 0.65),
+                      fontSize: 11.5,
+                    ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),

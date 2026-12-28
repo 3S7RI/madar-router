@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../models/network_models.dart';
 import '../state/madar_controller.dart';
 import '../theme/madar_theme.dart';
@@ -17,13 +18,13 @@ class _DevicesScreenState extends State<DevicesScreen> {
   String _query = '';
 
   IconData _kindIcon(DeviceKind kind) => switch (kind) {
-        DeviceKind.phone => Icons.smartphone_rounded,
-        DeviceKind.laptop => Icons.laptop_mac_rounded,
-        DeviceKind.tv => Icons.tv_rounded,
-        DeviceKind.console => Icons.sports_esports_rounded,
-        DeviceKind.tablet => Icons.tablet_android_rounded,
-        DeviceKind.unknown => Icons.warning_amber_rounded,
-      };
+    DeviceKind.phone => Icons.smartphone_rounded,
+    DeviceKind.laptop => Icons.laptop_mac_rounded,
+    DeviceKind.tv => Icons.tv_rounded,
+    DeviceKind.console => Icons.sports_esports_rounded,
+    DeviceKind.tablet => Icons.tablet_android_rounded,
+    DeviceKind.unknown => Icons.warning_amber_rounded,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -91,7 +92,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
         for (final d in filtered) ...[
           Card(
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(c.palette.cardRadius),
               side: BorderSide(
                 color: d.unknown && !d.blocked
                     ? MadarColors.error
@@ -111,8 +112,8 @@ class _DevicesScreenState extends State<DevicesScreen> {
                           color: d.blocked
                               ? scheme.surfaceContainerHighest
                               : d.unknown
-                                  ? MadarColors.error.withValues(alpha: 0.14)
-                                  : scheme.primary.withValues(alpha: 0.14),
+                              ? MadarColors.error.withValues(alpha: 0.14)
+                              : scheme.primary.withValues(alpha: 0.14),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Icon(
@@ -120,8 +121,8 @@ class _DevicesScreenState extends State<DevicesScreen> {
                           color: d.blocked
                               ? scheme.onSurface.withValues(alpha: 0.45)
                               : d.unknown
-                                  ? MadarColors.error
-                                  : scheme.primary,
+                              ? MadarColors.error
+                              : scheme.primary,
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -143,17 +144,26 @@ class _DevicesScreenState extends State<DevicesScreen> {
                                 ),
                                 if (d.blocked) ...[
                                   const SizedBox(width: 6),
-                                  _StatusTag(label: 'محظور', color: MadarColors.error),
+                                  _StatusTag(
+                                    label: 'محظور',
+                                    color: MadarColors.error,
+                                  ),
                                 ] else if (d.unknown) ...[
                                   const SizedBox(width: 6),
-                                  _StatusTag(label: 'غريب', color: MadarColors.error),
+                                  _StatusTag(
+                                    label: 'غريب',
+                                    color: MadarColors.error,
+                                  ),
                                 ],
                               ],
                             ),
                             Text(
                               '${d.vendor} • ${d.ip}',
-                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    color: scheme.onSurface.withValues(alpha: 0.65),
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: scheme.onSurface.withValues(
+                                      alpha: 0.65,
+                                    ),
                                   ),
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -162,10 +172,13 @@ class _DevicesScreenState extends State<DevicesScreen> {
                       ),
                       OutlinedButton(
                         style: OutlinedButton.styleFrom(
-                          foregroundColor:
-                              d.blocked ? scheme.primary : MadarColors.error,
+                          foregroundColor: d.blocked
+                              ? scheme.primary
+                              : MadarColors.error,
                           side: BorderSide(
-                            color: d.blocked ? scheme.primary : MadarColors.error,
+                            color: d.blocked
+                                ? scheme.primary
+                                : MadarColors.error,
                           ),
                           padding: const EdgeInsets.symmetric(horizontal: 12),
                         ),
@@ -187,7 +200,10 @@ class _DevicesScreenState extends State<DevicesScreen> {
                   ),
                   const SizedBox(height: 12),
                   Container(
-                    padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 10,
+                      horizontal: 12,
+                    ),
                     decoration: BoxDecoration(
                       color: scheme.surfaceContainerHighest,
                       borderRadius: BorderRadius.circular(12),
@@ -197,7 +213,8 @@ class _DevicesScreenState extends State<DevicesScreen> {
                       children: [
                         _MiniMetric(
                           label: 'السرعة',
-                          value: '${d.effectiveDownMbps.toStringAsFixed(1)} Mbps',
+                          value:
+                              '${d.effectiveDownMbps.toStringAsFixed(1)} Mbps',
                         ),
                         _MiniMetric(
                           label: 'الاستهلاك',
@@ -213,7 +230,8 @@ class _DevicesScreenState extends State<DevicesScreen> {
                       Expanded(
                         child: Text(
                           d.mac,
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
                                 fontFamily: 'monospace',
                                 color: scheme.onSurface.withValues(alpha: 0.6),
                               ),
@@ -284,9 +302,8 @@ class _DevicesScreenState extends State<DevicesScreen> {
               children: [
                 Text(
                   'تحكم في جهاز ${d.name}',
-                  style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
+                  style: Theme.of(ctx).textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 14),
                 TextField(
@@ -300,11 +317,15 @@ class _DevicesScreenState extends State<DevicesScreen> {
                       : '',
                   decoration: const InputDecoration(labelText: 'تعيين لعضو'),
                   items: [
-                    const DropdownMenuItem(value: '', child: Text('بدون تعيين')),
+                    const DropdownMenuItem(
+                      value: '',
+                      child: Text('بدون تعيين'),
+                    ),
                     for (final m in c.members)
                       DropdownMenuItem(value: m.id, child: Text(m.name)),
                   ],
-                  onChanged: (v) => setSheetState(() => selectedMember = v ?? ''),
+                  onChanged: (v) =>
+                      setSheetState(() => selectedMember = v ?? ''),
                 ),
                 const SizedBox(height: 14),
                 Row(
@@ -403,7 +424,11 @@ class _StatusTag extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.w700),
+        style: TextStyle(
+          fontSize: 11,
+          color: color,
+          fontWeight: FontWeight.w700,
+        ),
       ),
     );
   }

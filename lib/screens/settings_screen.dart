@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../state/madar_controller.dart';
+import '../core/app_strings.dart';
 import '../theme/madar_themes.dart';
+import '../widgets/madar_logo.dart';
 
 /// Settings page: appearance (10 themes), general, router and data.
 /// The app icon and the name «مدَار» stay fixed in every theme.
@@ -12,25 +15,13 @@ class SettingsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = controller;
     final scheme = Theme.of(context).colorScheme;
+    final s = S(c.language);
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
       children: [
         Row(
           children: [
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: scheme.outline),
-              ),
-              child: const Icon(
-                Icons.home_rounded,
-                color: Color(0xFF0B5CFF),
-                size: 30,
-              ),
-            ),
+            const MadarLogo(size: 52, radius: 14),
             const SizedBox(width: 12),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -40,7 +31,7 @@ class SettingsScreen extends StatelessWidget {
                   style: TextStyle(fontWeight: FontWeight.w800, fontSize: 20),
                 ),
                 Text(
-                  'إدارة الواي فاي والجيجات',
+                  s.tagline,
                   style: TextStyle(
                     color: scheme.onSurface.withValues(alpha: 0.65),
                     fontSize: 12.5,
@@ -51,7 +42,7 @@ class SettingsScreen extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 22),
-        _sectionTitle(context, 'المظهر'),
+        _sectionTitle(context, s.appearance),
         const SizedBox(height: 10),
         GridView.builder(
           shrinkWrap: true,
@@ -74,14 +65,27 @@ class SettingsScreen extends StatelessWidget {
           },
         ),
         const SizedBox(height: 22),
-        _sectionTitle(context, 'عام'),
+        _sectionTitle(context, s.general),
         const SizedBox(height: 10),
         Card(
           child: Column(
             children: [
+              ListTile(
+                leading: const Icon(Icons.language_rounded),
+                title: Text(s.language),
+                trailing: SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(value: 'ar', label: Text('العربية')),
+                    ButtonSegment(value: 'en', label: Text('English')),
+                  ],
+                  selected: {c.language},
+                  onSelectionChanged: (v) => c.setLanguage(v.first),
+                ),
+              ),
+              const Divider(height: 1),
               SwitchListTile(
                 secondary: const Icon(Icons.dark_mode_outlined),
-                title: const Text('الوضع الليلي'),
+                title: Text(s.darkMode),
                 subtitle: Text(c.palette.name),
                 value: c.isDarkMode,
                 onChanged: (_) => c.toggleTheme(),
@@ -89,15 +93,15 @@ class SettingsScreen extends StatelessWidget {
               const Divider(height: 1),
               SwitchListTile(
                 secondary: const Icon(Icons.notifications_outlined),
-                title: const Text('التنبيهات'),
+                title: Text(s.notifications),
                 value: c.notificationsEnabled,
                 onChanged: c.setNotifications,
               ),
               const Divider(height: 1),
               SwitchListTile(
                 secondary: const Icon(Icons.shield_outlined),
-                title: const Text('تنبيه الدخلاء'),
-                subtitle: const Text('تنبيه عند اتصال جهاز غير معروف'),
+                title: Text(s.intruderAlerts),
+                subtitle: Text(s.intruderSub),
                 value: c.intruderAlertsEnabled,
                 onChanged: c.setIntruderAlerts,
               ),
@@ -105,21 +109,21 @@ class SettingsScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 22),
-        _sectionTitle(context, 'الراوتر'),
+        _sectionTitle(context, s.router),
         const SizedBox(height: 10),
         Card(
           child: Column(
             children: [
               ListTile(
                 leading: const Icon(Icons.router_outlined),
-                title: const Text('الراوتر الحالي'),
+                title: Text(s.currentRouter),
                 subtitle: Text('${c.routerModel} • ${c.routerHost}'),
                 trailing: Text(c.currentDriverMeta.vendor),
               ),
               const Divider(height: 1),
               ListTile(
                 leading: const Icon(Icons.restart_alt_rounded),
-                title: const Text('إعادة تشغيل الراوتر'),
+                title: Text(s.reboot),
                 trailing: const Icon(Icons.chevron_left_rounded),
                 onTap: () => _confirmReboot(context),
               ),
@@ -127,21 +131,19 @@ class SettingsScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 22),
-        _sectionTitle(context, 'البيانات'),
+        _sectionTitle(context, s.data),
         const SizedBox(height: 10),
         Card(
           child: Column(
             children: [
               ListTile(
                 leading: const Icon(Icons.backup_outlined),
-                title: const Text('نسخة احتياطية'),
+                title: Text(s.backup),
                 subtitle: const Text('تصدير إعدادات مدَار كاملة'),
                 onTap: () {
                   c.exportBackupJson();
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('تم إنشاء النسخة الاحتياطية'),
-                    ),
+                    const SnackBar(content: Text('تم إنشاء النسخة الاحتياطية')),
                   );
                 },
               ),
@@ -246,12 +248,12 @@ class _ThemePreviewCard extends StatelessWidget {
     final p = palette;
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(p.cardRadius),
       child: Container(
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
           color: p.background,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(p.cardRadius),
           border: Border.all(
             color: selected ? p.primary : p.border,
             width: selected ? 2.4 : 1,
@@ -293,8 +295,8 @@ class _ThemePreviewCard extends StatelessWidget {
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
                 color: p.card,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: p.border),
+                borderRadius: BorderRadius.circular(p.cardRadius),
+                border: Border.all(color: p.border, width: p.borderWidth),
               ),
               child: Row(
                 children: [
@@ -303,7 +305,7 @@ class _ThemePreviewCard extends StatelessWidget {
                     height: 44,
                     child: CircularProgressIndicator(
                       value: 0.68,
-                      strokeWidth: 6,
+                      strokeWidth: p.gaugeWidth / 2,
                       color: p.primary,
                       backgroundColor: p.cardAlt,
                     ),
@@ -345,7 +347,7 @@ class _ThemePreviewCard extends StatelessWidget {
             ),
             const Spacer(),
             Text(
-              p.name,
+              '${p.name} • ${p.shapeName}',
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: p.onSurface,
