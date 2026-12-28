@@ -48,33 +48,25 @@ flutter {
     source = "../.."
 }
 
-// --- Madar launcher icon (decoded at build time from tools/*.b64) ---
+// --- Madar launcher icon (decoded from tools/*.b64) ---
 // Pre-scaled icon PNGs are stored as base64 in tools/ (pushes to this repo
-// are text-only) and decoded into res/mipmap-* before resources are merged,
-// so the adaptive icon fills its shape with the house centered as chosen.
-// No AWT/ImageIO here: plain base64 decode + file write only.
-val madarIconToolsDir = java.io.File(projectDir, "../../tools")
-val madarResDir = java.io.File(projectDir, "src/main/res")
-val generateLauncherIcon by tasks.registering {
-    doLast {
-        val densities = listOf("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")
-        for (density in densities) {
-            val dir = java.io.File(madarResDir, "mipmap-$density")
-            dir.mkdirs()
-            val legacy = java.util.Base64.getDecoder().decode(
-                java.io.File(madarIconToolsDir, "icon_legacy_$density.b64").readText().trim()
-            )
-            java.io.File(dir, "ic_launcher.png").writeBytes(legacy)
-            val foreground = java.util.Base64.getDecoder().decode(
-                java.io.File(madarIconToolsDir, "icon_foreground_$density.b64").readText().trim()
-            )
-            java.io.File(dir, "ic_launcher_foreground.png").writeBytes(foreground)
-        }
-    }
-}
-tasks.named("preBuild") { dependsOn(generateLauncherIcon) }
-tasks.configureEach {
-    if (name.startsWith("merge") && name.endsWith("Resources")) {
-        dependsOn(generateLauncherIcon)
+// are text-only) and decoded into res/mipmap-* while this script is
+// evaluated, before any task runs, so the adaptive icon fills its shape
+// with the house centered as chosen. Plain base64 decode + file write:
+// no AWT/ImageIO, no custom task, no preBuild hook.
+run {
+    val toolsDir = java.io.File(projectDir, "../../tools")
+    val resDir = java.io.File(projectDir, "src/main/res")
+    for (density in listOf("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")) {
+        val dir = java.io.File(resDir, "mipmap-$density")
+        dir.mkdirs()
+        val legacy = java.util.Base64.getDecoder().decode(
+            java.io.File(toolsDir, "icon_legacy_$density.b64").readText().trim()
+        )
+        java.io.File(dir, "ic_launcher.png").writeBytes(legacy)
+        val foreground = java.util.Base64.getDecoder().decode(
+            java.io.File(toolsDir, "icon_foreground_$density.b64").readText().trim()
+        )
+        java.io.File(dir, "ic_launcher_foreground.png").writeBytes(foreground)
     }
 }
