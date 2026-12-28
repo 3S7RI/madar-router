@@ -68,7 +68,11 @@ class _HomeShellState extends State<HomeShell> {
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Text(
-                          s.connected,
+                          c.loginFailed
+                              ? 'مش متصل'
+                              : c.lastReadAt != null
+                              ? s.connected
+                              : 'جاري القراءة',
                           style: const TextStyle(
                             fontSize: 10.5,
                             fontWeight: FontWeight.w700,
@@ -94,10 +98,29 @@ class _HomeShellState extends State<HomeShell> {
         actions: [
           IconButton(
             tooltip: 'تحديث القراءة',
-            onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('لسه مفيش قراءة من الراوتر')),
-            ),
-            icon: const Icon(Icons.bolt_rounded),
+            onPressed: c.isRefreshing
+                ? null
+                : () async {
+                    final ok = await c.refreshRouterData();
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            ok
+                                ? 'تم تحديث القراءة من الراوتر'
+                                : (c.routerError ?? 'تعذر قراءة الراوتر'),
+                          ),
+                        ),
+                      );
+                    }
+                  },
+            icon: c.isRefreshing
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.refresh_rounded),
           ),
           IconButton(
             tooltip: 'تبديل الوضع الليلي / النهاري',

@@ -47,6 +47,11 @@ abstract class RouterDriver {
 
   Future<DriverConnectionResult> connect();
 
+  /// Log in and read real data. Default: unsupported.
+  Future<RouterSnapshot> fetchSnapshot() async => const RouterSnapshot(
+        errors: ['الدرايفر ده لسه ما بيقراش بيانات حقيقية من الراوتر.'],
+      );
+
   Future<void> setDeviceBlocked(String mac, bool blocked);
 
   Future<void> setDeviceSpeedLimit(String mac, int limitMbps);

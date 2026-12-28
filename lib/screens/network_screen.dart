@@ -694,6 +694,50 @@ class _NetworkScreenState extends State<NetworkScreen> {
                   'الاتصال المباشر بالراوتر (بدون سيرفر خارجي)',
                   style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
                 ),
+                if (c.loginFailed) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    c.routerError ??
+                        'باسورد الراوتر غلط أو مختلف عن باسورد الواي فاي',
+                    style: const TextStyle(color: Colors.red, fontSize: 12.5),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _passCtrl,
+                    obscureText: true,
+                    decoration: const InputDecoration(
+                      labelText: 'باسورد صفحة إعدادات الراوتر (الأدمن)',
+                      helperText: 'غالباً مكتوب على ضهر الراوتر، وممكن يختلف عن باسورد الواي فاي',
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: c.isRefreshing
+                          ? null
+                          : () async {
+                              final ok = await c.refreshRouterData(
+                                newAdminPassword: _passCtrl.text,
+                              );
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      ok
+                                          ? 'تم تسجيل الدخول وقراءة الراوتر'
+                                          : (c.routerError ??
+                                                'لسه مش عارفين ندخل'),
+                                    ),
+                                  ),
+                                );
+                              }
+                            },
+                      icon: const Icon(Icons.login_rounded),
+                      label: const Text('جرّب تسجيل الدخول تاني'),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 TextField(
                   controller: _hostCtrl,

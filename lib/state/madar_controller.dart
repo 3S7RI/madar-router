@@ -33,6 +33,19 @@ class MadarController extends ChangeNotifier {
   bool hasUsageReading = false;
   bool hasSpeedReading = false;
   bool hasLineReading = false;
+  bool hasDevicesReading = false;
+  bool loginFailed = false;
+  bool isRefreshing = false;
+  DateTime? lastReadAt;
+  String? routerError;
+  String adminPassword = '';
+  LineStats? realLineStats;
+  double? wanUsedGB; // bytes since router boot, if the router reports them
+  int? _lastWanDownBytes;
+  int? _lastWanUpBytes;
+  DateTime? _lastCounterAt;
+  double? liveDownMbps;
+  double? liveUpMbps;
   static const _dataVersion = 2;
 
   String themeId = 'sapphire';
@@ -124,21 +137,15 @@ class MadarController extends ChangeNotifier {
   List<NetworkDevice> get intruders =>
       devices.where((d) => d.unknown && !d.blocked).toList();
 
-  double get currentDownMbps {
-    final sum = activeDevices.fold<double>(
-      0,
-      (s, d) => s + d.effectiveDownMbps,
-    );
-    final cap = nightSaver ? maxDownMbps * 0.5 : maxDownMbps;
-    return min(cap, sum);
-  }
+  double get currentDownMbps => liveDownMbps ?? 0;
 
-  double get currentUpMbps => upHistory.isEmpty ? 0 : upHistory.last;
+  double get currentUpMbps => liveUpMbps ?? 0;
 
   double get totalAllocatedGB =>
       members.fold<double>(0, (s, m) => s + m.monthlyGB);
 
   LineDiagnosis get lineDiagnosis {
+    if (realLineStats != null) return LineDoctor.diagnose(realLineStats!);
     final stats = weakLineSimulated
         ? const LineStats(
             snrDown: 5.4,
@@ -455,6 +462,9 @@ class MadarController extends ChangeNotifier {
             .get(Uri.parse('http://$host/'))
             .timeout(const Duration(seconds: 3));
         final page = '${res.headers['server'] ?? ''} ${res.body}'.toLowerCase();
+        if (page.contains('csrf_param') && page.contains('csrf_token')) {
+          return ('huawei', host);
+        }
         for (final e in marks.entries) {
           if (RegExp('\\b${e.key}').hasMatch(page)) return (e.value, host);
         }
@@ -537,6 +547,7 @@ class MadarController extends ChangeNotifier {
     _log('تم تسجيل شبكتك في مدَار.', EventSeverity.success);
     await _saveToDisk();
     notifyListeners();
+    await refreshRouterData();
     return result;
   }
 
@@ -835,6 +846,8 @@ class MadarController extends ChangeNotifier {
     lastConnectionMessage = result.message;
     if (result.ok) {
       driverId = newDriverId;
+      loginFailed = false;
+      routerError = null;
       routerHost = host.trim().isEmpty ? '192.168.1.1' : host.trim();
       routerUsername = username;
       routerPassword = password;
@@ -846,7 +859,118 @@ class MadarController extends ChangeNotifier {
     }
     _saveToDisk();
     notifyListeners();
+    if (result.ok) await refreshRouterData();
     return result;
+  }
+
+  /// Log in to the real router and apply whatever it actually reports.
+  /// Unknown values stay unknown — nothing is invented here.
+  Future<bool> refreshRouterData({String? newAdminPassword}) async {
+    if (newAdminPassword != null && newAdminPassword.isNotEmpty) {
+      adminPassword = newAdminPassword;
+    }
+    isRefreshing = true;
+    notifyListeners();
+    // Generic/unknown installs: try the Huawei/WE flow, it is the common
+    // Egyptian ISP gateway and detection by login page is unreliable.
+    final id = (driverId == 'generic' || driverId == 'simulator')
+        ? 'huawei'
+        : driverId;
+    final driver = DriverRegistry.create(
+      id,
+      RouterConnectionConfig(
+        host: routerHost,
+        username: routerUsername,
+        password: adminPassword.isNotEmpty ? adminPassword : routerPassword,
+        timeout: const Duration(seconds: 6),
+      ),
+    );
+    RouterSnapshot snap;
+    try {
+      snap = await driver.fetchSnapshot();
+    } catch (e) {
+      snap = RouterSnapshot(errors: ['تعذر قراءة الراوتر: $e']);
+    } finally {
+      driver.dispose();
+    }
+    isRefreshing = false;
+    if (!snap.hasAnyData) {
+      loginFailed = true;
+      routerError = snap.errors.isNotEmpty
+          ? snap.errors.first
+          : 'الراوتر ما ردش ببيانات. تأكد إنك متصل بواي فاي البيت.';
+      lastConnectionMessage = routerError;
+      _log(routerError!, EventSeverity.warning);
+      await _saveToDisk();
+      notifyListeners();
+      return false;
+    }
+    loginFailed = false;
+    routerError = snap.errors.isEmpty ? null : snap.errors.join(' ');
+    driverId = id;
+    if (snap.model != null && snap.model!.isNotEmpty) {
+      routerModel = snap.model!;
+    }
+    if (snap.ssid != null && snap.ssid!.isNotEmpty) wifi.ssid24 = snap.ssid!;
+    if (snap.guestSsid != null) wifi.guestSsid = snap.guestSsid!;
+    if (snap.guestEnabled != null && guestExpiresAt == null) {
+      wifi.guestEnabled = snap.guestEnabled!;
+    }
+    if (snap.devices.isNotEmpty) {
+      final known = {for (final d in devices) d.mac: d};
+      devices = [
+        for (final d in snap.devices)
+          d
+            ..memberId = known[d.mac]?.memberId
+            ..blocked = known[d.mac]?.blocked ?? false
+            ..unknown = known[d.mac]?.memberId == null
+            ..name = (known[d.mac] != null &&
+                    known[d.mac]!.memberId != null)
+                ? known[d.mac]!.name
+                : d.name,
+      ];
+      hasDevicesReading = true;
+    }
+    if (snap.lineStats != null) {
+      realLineStats = snap.lineStats;
+      hasLineReading = true;
+      if (snap.lineStats!.syncDownMbps > 0) {
+        maxDownMbps = snap.lineStats!.syncDownMbps;
+      }
+    }
+    if (snap.wanDownBytes != null || snap.wanUpBytes != null) {
+      final down = snap.wanDownBytes ?? 0;
+      final up = snap.wanUpBytes ?? 0;
+      wanUsedGB = (down + up) / 1e9;
+      hasUsageReading = true;
+      final now = DateTime.now();
+      if (_lastCounterAt != null &&
+          _lastWanDownBytes != null &&
+          down >= _lastWanDownBytes!) {
+        final secs = now.difference(_lastCounterAt!).inSeconds;
+        if (secs >= 2) {
+          liveDownMbps = (down - _lastWanDownBytes!) * 8 / secs / 1e6;
+          liveUpMbps = (up - (_lastWanUpBytes ?? up)) * 8 / secs / 1e6;
+          hasSpeedReading = true;
+          downHistory = [...downHistory, liveDownMbps!];
+          upHistory = [...upHistory, liveUpMbps!];
+          if (downHistory.length > 24) {
+            downHistory = downHistory.sublist(downHistory.length - 24);
+            upHistory = upHistory.sublist(upHistory.length - 24);
+          }
+        }
+      }
+      _lastWanDownBytes = down;
+      _lastWanUpBytes = up;
+      _lastCounterAt = now;
+    }
+    lastReadAt = DateTime.now();
+    lastConnectionMessage =
+        'آخر قراءة حقيقية من الراوتر: ${lastReadAt!.hour}:${lastReadAt!.minute.toString().padLeft(2, '0')}';
+    _log(lastConnectionMessage!, EventSeverity.success);
+    await _saveToDisk();
+    notifyListeners();
+    return true;
   }
 
   void triggerRebootLog() {
@@ -889,6 +1013,7 @@ class MadarController extends ChangeNotifier {
     'registered': registered,
     'routerUsername': routerUsername,
     'routerPassword': routerPassword,
+    'adminPassword': adminPassword,
     'guestExpiresAt': guestExpiresAt?.millisecondsSinceEpoch,
     'guestTempPassword': guestTempPassword,
     'notificationsEnabled': notificationsEnabled,
@@ -935,6 +1060,7 @@ class MadarController extends ChangeNotifier {
       registered = (map['registered'] as bool?) ?? (driverId != 'simulator');
       routerUsername = (map['routerUsername'] as String?) ?? 'admin';
       routerPassword = (map['routerPassword'] as String?) ?? '';
+      adminPassword = (map['adminPassword'] as String?) ?? '';
       final gExp = map['guestExpiresAt'] as int?;
       guestExpiresAt = gExp == null
           ? null
@@ -989,6 +1115,7 @@ class MadarController extends ChangeNotifier {
       loaded = true;
       expireGuestIfNeeded();
       notifyListeners();
+      if (registered) refreshRouterData();
     } catch (_) {
       loaded = true;
       notifyListeners();

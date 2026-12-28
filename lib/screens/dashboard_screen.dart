@@ -37,6 +37,38 @@ class DashboardScreen extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                Icon(
+                  controller.loginFailed
+                      ? Icons.cloud_off_rounded
+                      : Icons.router_rounded,
+                  color: controller.loginFailed
+                      ? MadarColors.error
+                      : MadarColors.success,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    controller.isRefreshing
+                        ? 'جاري تسجيل الدخول على الراوتر وقراءة البيانات...'
+                        : controller.loginFailed
+                        ? (controller.routerError ??
+                              'تعذر تسجيل الدخول على الراوتر')
+                        : controller.lastReadAt != null
+                        ? 'آخر قراءة حقيقية: ${controller.lastReadAt!.hour}:${controller.lastReadAt!.minute.toString().padLeft(2, '0')} • ${controller.devices.length} جهاز من الراوتر${controller.routerError != null ? '\n${controller.routerError}' : ''}'
+                        : 'لسه ما قريناش من الراوتر، دوس تحديث فوق',
+                    style: const TextStyle(fontSize: 12.5, height: 1.4),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
         if (intruders.isNotEmpty) ...[
           Card(
             shape: RoundedRectangleBorder(
@@ -127,7 +159,7 @@ class DashboardScreen extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'استهلاك الباقة الشهرية',
+                            'استهلاك منذ تشغيل الراوتر',
                             style: Theme.of(context).textTheme.labelMedium
                                 ?.copyWith(
                                   color: scheme.onSurface.withValues(
@@ -141,7 +173,7 @@ class DashboardScreen extends StatelessWidget {
                             textBaseline: TextBaseline.alphabetic,
                             children: [
                               Text(
-                                fc.usedGB.toStringAsFixed(1),
+                                (controller.wanUsedGB ?? fc.usedGB).toStringAsFixed(2),
                                 style: Theme.of(context)
                                     .textTheme
                                     .headlineMedium
@@ -149,7 +181,7 @@ class DashboardScreen extends StatelessWidget {
                               ),
                               const SizedBox(width: 6),
                               Text(
-                                '/ ${fc.planGB.toStringAsFixed(0)} GB',
+                                'GB',
                                 style: Theme.of(context).textTheme.bodyMedium
                                     ?.copyWith(
                                       color: scheme.onSurface.withValues(
@@ -161,7 +193,7 @@ class DashboardScreen extends StatelessWidget {
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            'متبقي ${fc.remainingGB.toStringAsFixed(1)} GB • التجديد خلال ${fc.daysLeft} يوم',
+                            'ده عدّاد الراوتر من آخر تشغيل، مش استهلاك الباقة الشهري',
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ],
@@ -197,9 +229,7 @@ class DashboardScreen extends StatelessWidget {
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          fc.willFinishEarly
-                              ? 'توقع ذكي: على معدل ${fc.avgDailyGB.toStringAsFixed(1)} GB/يوم قد تنتهي الباقة قبل التجديد بـ ${fc.deficitDays} يوم. اجعل الاستهلاك ≤ ${fc.safeDailyGB.toStringAsFixed(1)} GB/يوم.'
-                              : 'وضعك ممتاز: استهلاكك المتوازن (${fc.avgDailyGB.toStringAsFixed(1)} GB/يوم) يكفي حتى يوم التجديد.',
+                          'الراوتر مش بيطلع استهلاك الباقة الشهري، فمش هنعرض رقم متألف. العدّاد اللي فوق من آخر مرة الراوتر اشتغل فيها.',
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(height: 1.45),
                         ),
@@ -215,7 +245,49 @@ class DashboardScreen extends StatelessWidget {
         const SizedBox(height: 12),
 
         // Live Speed Chart Card
-        if (!controller.hasSpeedReading)
+        if (!controller.hasSpeedReading && controller.realLineStats != null)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'سرعة الخط من الراوتر',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _SpeedStatBox(
+                          label: 'تحميل الخط',
+                          value: controller.realLineStats!.syncDownMbps
+                              .toStringAsFixed(1),
+                          color: scheme.primary,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _SpeedStatBox(
+                          label: 'رفع الخط',
+                          value: controller.realLineStats!.syncUpMbps
+                              .toStringAsFixed(1),
+                          color: scheme.secondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '${controller.devices.length} جهاز متصل دلوقتي حسب الراوتر. السرعة اللحظية هتظهر بعد تحديث تاني لو الراوتر بيطلع عدّادات.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+          )
+        else if (!controller.hasSpeedReading)
           const _NoReading(title: 'السرعة اللحظية', icon: Icons.speed_rounded)
         else
         Card(
@@ -285,7 +357,9 @@ class DashboardScreen extends StatelessWidget {
           children: [
             _QuickActionCard(
               title: 'واي فاي الضيوف',
-              subtitle: 'لسه مش متوصل بالراوتر',
+              subtitle: controller.wifi.guestEnabled
+                  ? 'شغالة: ${controller.wifi.guestSsid}'
+                  : 'مقفولة على الراوتر',
               icon: Icons.people_outline_rounded,
               active: false,
               accent: MadarColors.success,

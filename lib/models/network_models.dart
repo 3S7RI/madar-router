@@ -412,3 +412,36 @@ class QuotaForecast {
   final int deficitDays;
   final bool willFinishEarly;
 }
+
+/// Real data read from the router in one session. Null/empty = not read.
+class RouterSnapshot {
+  const RouterSnapshot({
+    this.model,
+    this.devices = const [],
+    this.lineStats,
+    this.ssid,
+    this.guestSsid,
+    this.guestEnabled,
+    this.wanDownBytes,
+    this.wanUpBytes,
+    this.uptimeSeconds,
+    this.errors = const [],
+  });
+
+  final String? model;
+  final List<NetworkDevice> devices;
+  final LineStats? lineStats;
+  final String? ssid;
+  final String? guestSsid;
+  final bool? guestEnabled;
+  final int? wanDownBytes;
+  final int? wanUpBytes;
+  final int? uptimeSeconds;
+  final List<String> errors;
+
+  bool get hasAnyData =>
+      devices.isNotEmpty ||
+      lineStats != null ||
+      ssid != null ||
+      wanDownBytes != null;
+}
