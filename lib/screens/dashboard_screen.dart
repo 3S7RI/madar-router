@@ -108,6 +108,12 @@ class DashboardScreen extends StatelessWidget {
         ],
 
         // Hero Bundle Overview Card
+        if (!controller.hasUsageReading)
+          const _NoReading(
+            title: 'استهلاك الباقة الشهرية',
+            icon: Icons.data_usage_rounded,
+          )
+        else
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -209,6 +215,9 @@ class DashboardScreen extends StatelessWidget {
         const SizedBox(height: 12),
 
         // Live Speed Chart Card
+        if (!controller.hasSpeedReading)
+          const _NoReading(title: 'السرعة اللحظية', icon: Icons.speed_rounded)
+        else
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -276,52 +285,38 @@ class DashboardScreen extends StatelessWidget {
           children: [
             _QuickActionCard(
               title: 'واي فاي الضيوف',
-              subtitle: controller.wifi.guestEnabled
-                  ? 'مفعّل • مؤقت ساعتين'
-                  : 'مغلق • اضغط للتفعيل',
+              subtitle: 'لسه مش متوصل بالراوتر',
               icon: Icons.people_outline_rounded,
-              active: controller.wifi.guestEnabled,
+              active: false,
               accent: MadarColors.success,
-              onTap: () {
-                controller.toggleGuestWifi();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      controller.wifi.guestEnabled
-                          ? 'تم تشغيل واي فاي الضيوف'
-                          : 'تم إغلاق واي فاي الضيوف',
-                    ),
-                  ),
-                );
-              },
+              onTap: () => ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('لسه ما اتنفذش: محتاج دعم الراوتر بتاعك'),
+                ),
+              ),
             ),
             _QuickActionCard(
               title: 'التوفير الليلي',
-              subtitle: controller.nightSaver
-                  ? 'سرعة محددة 50%'
-                  : 'مغلق • تقليل التحديثات',
+              subtitle: 'لسه مش متوصل بالراوتر',
               icon: Icons.bedtime_outlined,
-              active: controller.nightSaver,
+              active: false,
               accent: MadarColors.warning,
-              onTap: () {
-                controller.toggleNightSaver();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      controller.nightSaver
-                          ? 'تم تفعيل وضع التوفير الليلي'
-                          : 'تم إيقاف وضع التوفير الليلي',
-                    ),
-                  ),
-                );
-              },
+              onTap: () => ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('لسه ما اتنفذش: محتاج دعم الراوتر بتاعك'),
+                ),
+              ),
             ),
             _QuickActionCard(
               title: 'دكتور الخط',
-              subtitle: '${line.score}/100 • ${line.grade}',
+              subtitle: controller.hasLineReading
+                  ? '${line.score}/100 • ${line.grade}'
+                  : 'لسه مفيش قراءة',
               icon: Icons.monitor_heart_outlined,
               active: false,
-              accent: line.severity == EventSeverity.error
+              accent: !controller.hasLineReading
+                  ? scheme.secondary
+                  : line.severity == EventSeverity.error
                   ? MadarColors.error
                   : MadarColors.success,
               onTap: () => onNavigate(3, networkSubTab: 2),
@@ -361,6 +356,8 @@ class DashboardScreen extends StatelessWidget {
                     ),
                   ],
                 ),
+                if (sortedMembers.isEmpty)
+                  const Text('لسه مفيش أعضاء — ضيفهم من «إدارة الحصص».'),
                 for (final m in sortedMembers.take(4)) ...[
                   const SizedBox(height: 10),
                   Row(
@@ -375,7 +372,9 @@ class DashboardScreen extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        '${m.usedGB.toStringAsFixed(1)} / ${m.monthlyGB.toStringAsFixed(0)} GB',
+                        controller.hasUsageReading
+                            ? '${m.usedGB.toStringAsFixed(1)} / ${m.monthlyGB.toStringAsFixed(0)} GB'
+                            : '— / ${m.monthlyGB.toStringAsFixed(0)} GB',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: scheme.onSurface.withValues(alpha: 0.7),
                         ),
@@ -386,7 +385,9 @@ class DashboardScreen extends StatelessWidget {
                   ClipRRect(
                     borderRadius: BorderRadius.circular(8),
                     child: LinearProgressIndicator(
-                      value: (m.percent / 100).clamp(0, 1),
+                      value: controller.hasUsageReading
+                          ? (m.percent / 100).clamp(0, 1)
+                          : 0,
                       minHeight: 7,
                       backgroundColor: scheme.surfaceContainerHighest,
                       valueColor: AlwaysStoppedAnimation<Color>(
@@ -420,6 +421,7 @@ class DashboardScreen extends StatelessWidget {
                   style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
                 ),
                 const SizedBox(height: 10),
+                if (controller.events.isEmpty) const Text('—'),
                 for (final ev in controller.events.take(4))
                   Padding(
                     padding: const EdgeInsets.only(bottom: 10),
@@ -473,6 +475,14 @@ class DashboardScreen extends StatelessWidget {
   }
 
   void _showQrSheet(BuildContext context) {
+    if (!controller.wifi.guestEnabled && controller.wifi.pass24.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('ضيف باسورد الواي فاي من شاشة الشبكة الأول'),
+        ),
+      );
+      return;
+    }
     final ssid = controller.wifi.guestEnabled
         ? controller.wifi.guestSsid
         : controller.wifi.ssid24;
@@ -554,6 +564,40 @@ class DashboardScreen extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NoReading extends StatelessWidget {
+  const _NoReading({required this.title, required this.icon});
+
+  final String title;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final muted = scheme.onSurface.withValues(alpha: 0.6);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Row(
+          children: [
+            Icon(icon, size: 32, color: muted),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 4),
+                  Text('لسه مفيش قراءة من الراوتر', style: TextStyle(color: muted)),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

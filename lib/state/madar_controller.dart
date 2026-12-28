@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -16,6 +17,7 @@ class MadarController extends ChangeNotifier {
   MadarController({bool loadPersisted = true}) {
     _seedDefaults();
     if (loadPersisted) {
+      _clearData(); // real app starts empty; seed data is for tests only
       _loadFromDisk();
     } else {
       loaded = true;
@@ -25,6 +27,13 @@ class MadarController extends ChangeNotifier {
 
   static const _storageKey = 'madar_app_state_v1';
   final Random _rng = Random();
+
+  // true only after a driver really reads these from the router.
+  // No driver does yet, so the UI shows empty states.
+  bool hasUsageReading = false;
+  bool hasSpeedReading = false;
+  bool hasLineReading = false;
+  static const _dataVersion = 2;
 
   String themeId = 'sapphire';
   String language = 'ar';
@@ -409,6 +418,54 @@ class MadarController extends ChangeNotifier {
     ];
   }
 
+  void _clearData() {
+    members = [];
+    devices = [];
+    schedules = [];
+    events = [];
+    usedGB = 0;
+    downHistory = [];
+    upHistory = [];
+    routerModel = '';
+    driverId = 'generic';
+    wifi
+      ..ssid24 = ''
+      ..pass24 = ''
+      ..ssid5 = ''
+      ..pass5 = ''
+      ..guestEnabled = false;
+  }
+
+  /// Guesses the router family from its login page. 'generic' if unsure.
+  Future<(String, String)> _detectRouter() async {
+    const marks = {
+      'routeros': 'mikrotik',
+      'luci': 'openwrt',
+      'zxhn': 'zte',
+      'zte': 'zte',
+      'huawei': 'huawei',
+      'dg8045': 'huawei',
+      'tp-link': 'tplink',
+      'tenda': 'tenda',
+      'd-link': 'dlink',
+    };
+    for (final host in const ['192.168.1.1', '192.168.0.1']) {
+      try {
+        final res = await http
+            .get(Uri.parse('http://$host/'))
+            .timeout(const Duration(seconds: 3));
+        final page = '${res.headers['server'] ?? ''} ${res.body}'.toLowerCase();
+        for (final e in marks.entries) {
+          if (RegExp('\\b${e.key}').hasMatch(page)) return (e.value, host);
+        }
+        return ('generic', host);
+      } catch (_) {
+        // try the next common address
+      }
+    }
+    return ('generic', '192.168.1.1');
+  }
+
   void _log(String msg, [EventSeverity severity = EventSeverity.info]) {
     events.insert(
       0,
@@ -449,47 +506,36 @@ class MadarController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// First-time network registration: clears all demo/seed data so the app
-  /// never shows fake info, then stores the user's real network locally.
+  /// First-time registration: the user gives only the network name and the
+  /// router password. Everything else is detected or defaulted.
   Future<DriverConnectionResult> registerNetwork({
-    required String newDriverId,
-    required String host,
-    required String username,
-    required String password,
     required String ssid,
-    required String wifiPassword,
-    required double plan,
+    required String password,
     bool saveAnyway = false,
   }) async {
+    isConnecting = true;
+    notifyListeners();
+    final (id, host) = await _detectRouter();
+    final user = id == 'openwrt' ? 'root' : 'admin';
     final result = await connectRouter(
-      newDriverId: newDriverId,
+      newDriverId: id,
       host: host,
-      username: username,
+      username: user,
       password: password,
     );
     if (!result.ok && !saveAnyway) return result;
-    driverId = newDriverId;
-    routerHost = host.trim().isEmpty ? '192.168.1.1' : host.trim();
-    routerUsername = username.trim().isEmpty ? 'admin' : username.trim();
+    _clearData();
+    driverId = id;
+    routerHost = host;
+    routerUsername = user;
     routerPassword = password;
-    if (result.detectedModel != null) routerModel = result.detectedModel!;
-    planGB = plan > 0 ? plan : planGB;
-    // No fake info: wipe seeded demo members/devices/events/usage.
-    members = [];
-    devices = [];
-    schedules = [];
-    events = [];
-    usedGB = 0;
-    downHistory = List.filled(12, 0);
-    upHistory = List.filled(12, 0);
-    wifi.ssid24 = ssid.trim().isEmpty ? wifi.ssid24 : ssid.trim();
-    wifi.pass24 = wifiPassword;
-    wifi.guestEnabled = false;
+    routerModel = result.detectedModel ?? DriverRegistry.metaById(id).vendor;
+    wifi.ssid24 = ssid.trim();
     guestExpiresAt = null;
     guestTempPassword = '';
     registered = true;
     _log('تم تسجيل شبكتك في مدَار.', EventSeverity.success);
-    _saveToDisk();
+    await _saveToDisk();
     notifyListeners();
     return result;
   }
@@ -684,25 +730,6 @@ class MadarController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void simulateTrafficBurst() {
-    final nextDown = double.parse(
-      (14 + _rng.nextDouble() * 14).toStringAsFixed(1),
-    );
-    final nextUp = double.parse(
-      (1.8 + _rng.nextDouble() * 2.2).toStringAsFixed(1),
-    );
-    downHistory = [...downHistory.sublist(1), nextDown];
-    upHistory = [...upHistory.sublist(1), nextUp];
-    usedGB = double.parse(min(planGB, usedGB + 0.6).toStringAsFixed(1));
-    final active = members.where((m) => !m.paused).toList();
-    if (active.isNotEmpty) {
-      final m = active[_rng.nextInt(active.length)];
-      m.usedGB = double.parse((m.usedGB + 0.6).toStringAsFixed(1));
-    }
-    _saveToDisk();
-    notifyListeners();
-  }
-
   void toggleGuestWifi() {
     wifi.guestEnabled = !wifi.guestEnabled;
     _log(
@@ -838,11 +865,10 @@ class MadarController extends ChangeNotifier {
 
   Future<void> resetAll() async {
     _seedDefaults();
-    driverId = 'simulator';
+    _clearData();
     routerHost = '192.168.1.1';
-    routerModel = 'WE DG8045';
+    routerPassword = '';
     planGB = 200;
-    usedGB = 128.4;
     nightSaver = false;
     activeDnsId = 'family';
     weakLineSimulated = false;
@@ -857,6 +883,7 @@ class MadarController extends ChangeNotifier {
   }
 
   Map<String, dynamic> _toJson() => {
+    'dataVersion': _dataVersion,
     'themeId': themeId,
     'language': language,
     'registered': registered,
@@ -941,6 +968,23 @@ class MadarController extends ChangeNotifier {
         events = (map['events'] as List)
             .map((e) => RouterEvent.fromJson(e as Map<String, dynamic>))
             .toList();
+      }
+      // Older installs saved demo/invented numbers: drop them once.
+      if ((map['dataVersion'] as int? ?? 1) < _dataVersion) {
+        const demo = {'m1', 'm2', 'm3', 'm4', 'm5'};
+        members.removeWhere((m) => demo.contains(m.id));
+        for (final m in members) {
+          m.usedGB = 0;
+        }
+        devices = [];
+        events = [];
+        schedules.removeWhere((s) => const {'s1', 's2', 's3', 's4'}.contains(s.id));
+        usedGB = 0;
+        if (driverId == 'simulator') {
+          registered = false;
+          _clearData();
+        }
+        await _saveToDisk();
       }
       loaded = true;
       expireGuestIfNeeded();

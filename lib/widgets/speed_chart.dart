@@ -109,6 +109,12 @@ class LiveSpeedChart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    if (download.length < 2 || download.every((v) => v <= 0)) {
+      return const SizedBox(
+        height: 100,
+        child: Center(child: Text('لسه مفيش قراءة من الراوتر')),
+      );
+    }
     return SizedBox(
       height: 100,
       width: double.infinity,

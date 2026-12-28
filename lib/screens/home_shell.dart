@@ -93,15 +93,10 @@ class _HomeShellState extends State<HomeShell> {
         ),
         actions: [
           IconButton(
-            tooltip: 'محاكاة استهلاك فوري',
-            onPressed: () {
-              c.simulateTrafficBurst();
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('تم تحديث القراءة الحية (+0.6 GB)'),
-                ),
-              );
-            },
+            tooltip: 'تحديث القراءة',
+            onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('لسه مفيش قراءة من الراوتر')),
+            ),
             icon: const Icon(Icons.bolt_rounded),
           ),
           IconButton(

@@ -458,6 +458,14 @@ class _NetworkScreenState extends State<NetworkScreen> {
 
   Widget _buildDoctorTab(BuildContext context) {
     final c = widget.controller;
+    if (!c.hasLineReading) {
+      return const Card(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Center(child: Text('لسه مفيش قراءة من الراوتر')),
+        ),
+      );
+    }
     final line = c.lineDiagnosis;
     final color = switch (line.severity) {
       EventSeverity.error => MadarColors.error,
