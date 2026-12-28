@@ -48,39 +48,33 @@ flutter {
     source = "../.."
 }
 
-// --- Madar launcher icon (generated at build time from tools/*.b64) ---
-// The icon PNGs are generated into res/mipmap-* before every build so the
-// launcher icon always fills its shape (adaptive icon, house centered).
+// --- Madar launcher icon (decoded at build time from tools/*.b64) ---
+// Pre-scaled icon PNGs are stored as base64 in tools/ (pushes to this repo
+// are text-only) and decoded into res/mipmap-* before resources are merged,
+// so the adaptive icon fills its shape with the house centered as chosen.
+// No AWT/ImageIO here: plain base64 decode + file write only.
+val madarIconToolsDir = java.io.File(projectDir, "../../tools")
+val madarResDir = java.io.File(projectDir, "src/main/res")
 val generateLauncherIcon by tasks.registering {
     doLast {
-        val sizes = mapOf(
-            "mipmap-mdpi" to 48, "mipmap-hdpi" to 72, "mipmap-xhdpi" to 96,
-            "mipmap-xxhdpi" to 144, "mipmap-xxxhdpi" to 192
-        )
-        fun decode(path: String): java.awt.image.BufferedImage {
-            val bytes = java.util.Base64.getDecoder().decode(file(path).readText().trim())
-            return javax.imageio.ImageIO.read(java.io.ByteArrayInputStream(bytes))
-        }
-        fun writeScaled(src: java.awt.image.BufferedImage, out: java.io.File, size: Int, alpha: Boolean) {
-            val img = java.awt.image.BufferedImage(
-                size, size,
-                if (alpha) java.awt.image.BufferedImage.TYPE_INT_ARGB
-                else java.awt.image.BufferedImage.TYPE_INT_RGB
+        val densities = listOf("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")
+        for (density in densities) {
+            val dir = java.io.File(madarResDir, "mipmap-$density")
+            dir.mkdirs()
+            val legacy = java.util.Base64.getDecoder().decode(
+                java.io.File(madarIconToolsDir, "icon_legacy_$density.b64").readText().trim()
             )
-            val g = img.createGraphics()
-            g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR)
-            g.drawImage(src, 0, 0, size, size, null)
-            g.dispose()
-            out.parentFile.mkdirs()
-            javax.imageio.ImageIO.write(img, "png", out)
-        }
-        val legacy = decode("../../tools/icon_legacy.b64")
-        val foreground = decode("../../tools/icon_foreground.b64")
-        for ((folder, size) in sizes) {
-            val dir = file("src/main/res/$folder")
-            writeScaled(legacy, java.io.File(dir, "ic_launcher.png"), size, false)
-            writeScaled(foreground, java.io.File(dir, "ic_launcher_foreground.png"), size * 2, true)
+            java.io.File(dir, "ic_launcher.png").writeBytes(legacy)
+            val foreground = java.util.Base64.getDecoder().decode(
+                java.io.File(madarIconToolsDir, "icon_foreground_$density.b64").readText().trim()
+            )
+            java.io.File(dir, "ic_launcher_foreground.png").writeBytes(foreground)
         }
     }
 }
 tasks.named("preBuild") { dependsOn(generateLauncherIcon) }
+tasks.configureEach {
+    if (name.startsWith("merge") && name.endsWith("Resources")) {
+        dependsOn(generateLauncherIcon)
+    }
+}
