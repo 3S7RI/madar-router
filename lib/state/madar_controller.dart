@@ -7,6 +7,7 @@ import '../core/line_doctor.dart';
 import '../core/quota_engine.dart';
 import '../drivers/router_driver.dart';
 import '../models/network_models.dart';
+import '../theme/madar_themes.dart';
 
 class MadarController extends ChangeNotifier {
   MadarController({bool loadPersisted = true}) {
@@ -19,7 +20,12 @@ class MadarController extends ChangeNotifier {
   static const _storageKey = 'madar_app_state_v1';
   final Random _rng = Random();
 
-  bool isDarkMode = true;
+  String themeId = 'sapphire';
+  bool notificationsEnabled = true;
+  bool intruderAlertsEnabled = true;
+
+  MadarPalette get palette => MadarPalettes.byId(themeId);
+  bool get isDarkMode => palette.isDark;
   String driverId = 'simulator';
   String routerHost = '192.168.1.1';
   String routerUsername = 'admin';
@@ -374,7 +380,25 @@ class MadarController extends ChangeNotifier {
   }
 
   void toggleTheme() {
-    isDarkMode = !isDarkMode;
+    themeId = isDarkMode ? 'arctic' : 'sapphire';
+    _saveToDisk();
+    notifyListeners();
+  }
+
+  void setTheme(String id) {
+    themeId = MadarPalettes.byId(id).id;
+    _saveToDisk();
+    notifyListeners();
+  }
+
+  void setNotifications(bool value) {
+    notificationsEnabled = value;
+    _saveToDisk();
+    notifyListeners();
+  }
+
+  void setIntruderAlerts(bool value) {
+    intruderAlertsEnabled = value;
     _saveToDisk();
     notifyListeners();
   }
@@ -663,7 +687,7 @@ class MadarController extends ChangeNotifier {
 
   String exportBackupJson() {
     final json = const JsonEncoder.withIndent('  ').convert(_toJson());
-    _log('تم إنشاء نسخة احتياطية كاملة لإعدادات مَدار.', EventSeverity.success);
+    _log('تم إنشاء نسخة احتياطية كاملة لإعدادات مدَار.', EventSeverity.success);
     _saveToDisk();
     notifyListeners();
     return json;
@@ -679,12 +703,17 @@ class MadarController extends ChangeNotifier {
     nightSaver = false;
     activeDnsId = 'family';
     weakLineSimulated = false;
+    themeId = 'sapphire';
+    notificationsEnabled = true;
+    intruderAlertsEnabled = true;
     await _saveToDisk();
     notifyListeners();
   }
 
   Map<String, dynamic> _toJson() => {
-        'isDarkMode': isDarkMode,
+        'themeId': themeId,
+        'notificationsEnabled': notificationsEnabled,
+        'intruderAlertsEnabled': intruderAlertsEnabled,
         'driverId': driverId,
         'routerHost': routerHost,
         'routerModel': routerModel,
@@ -712,7 +741,11 @@ class MadarController extends ChangeNotifier {
       final raw = prefs.getString(_storageKey);
       if (raw == null || raw.isEmpty) return;
       final map = jsonDecode(raw) as Map<String, dynamic>;
-      isDarkMode = (map['isDarkMode'] as bool?) ?? true;
+      themeId = (map['themeId'] as String?) ??
+          (((map['isDarkMode'] as bool?) ?? true) ? 'sapphire' : 'arctic');
+      notificationsEnabled = (map['notificationsEnabled'] as bool?) ?? true;
+      intruderAlertsEnabled =
+          (map['intruderAlertsEnabled'] as bool?) ?? true;
       driverId = (map['driverId'] as String?) ?? 'simulator';
       routerHost = (map['routerHost'] as String?) ?? '192.168.1.1';
       routerModel = (map['routerModel'] as String?) ?? 'WE DG8045';

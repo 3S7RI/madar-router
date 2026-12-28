@@ -1,5 +1,6 @@
 import 'package:http/http.dart' as http;
 import '../models/network_models.dart';
+import 'generic_driver.dart';
 import 'huawei_driver.dart';
 import 'mikrotik_driver.dart';
 import 'openwrt_driver.dart';
@@ -64,12 +65,13 @@ abstract class RouterDriver {
 }
 
 class DriverRegistry {
-  static const List<RouterDriverMeta> catalog = [
+  static final List<RouterDriverMeta> catalog = [
     SimulatorDriver.driverMeta,
     HuaweiDriver.driverMeta,
     ZteDriver.driverMeta,
     OpenWrtDriver.driverMeta,
     MikroTikDriver.driverMeta,
+    ...egyptRouterProfiles,
   ];
 
   static RouterDriverMeta metaById(String id) {
@@ -85,7 +87,8 @@ class DriverRegistry {
       'zte' => ZteDriver(config),
       'openwrt' => OpenWrtDriver(config),
       'mikrotik' => MikroTikDriver(config),
-      _ => SimulatorDriver(config),
+      'simulator' => SimulatorDriver(config),
+      _ => GenericRouterDriver(config, profile: metaById(id)),
     };
   }
 }

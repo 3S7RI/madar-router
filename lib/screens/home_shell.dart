@@ -5,6 +5,7 @@ import 'dashboard_screen.dart';
 import 'devices_screen.dart';
 import 'members_screen.dart';
 import 'network_screen.dart';
+import 'settings_screen.dart';
 
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key, required this.controller});
@@ -55,7 +56,7 @@ class _HomeShellState extends State<HomeShell> {
                   Row(
                     children: [
                       const Text(
-                        'مَدار',
+                        'مدَار',
                         style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
                       ),
                       const SizedBox(width: 8),
@@ -128,6 +129,7 @@ class _HomeShellState extends State<HomeShell> {
             subTab: _networkSubTab,
             onSubTabChanged: (i) => setState(() => _networkSubTab = i),
           ),
+          SettingsScreen(controller: c),
         ],
       ),
       bottomNavigationBar: NavigationBar(
@@ -161,6 +163,11 @@ class _HomeShellState extends State<HomeShell> {
             icon: Icon(Icons.wifi_outlined),
             selectedIcon: Icon(Icons.wifi_rounded),
             label: 'الشبكة',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.settings_outlined),
+            selectedIcon: Icon(Icons.settings_rounded),
+            label: 'الإعدادات',
           ),
         ],
       ),

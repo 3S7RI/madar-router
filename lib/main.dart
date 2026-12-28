@@ -19,14 +19,12 @@ class MadarApp extends StatelessWidget {
       listenable: controller,
       builder: (context, _) {
         return MaterialApp(
-          title: 'مَدار — إدارة الواي فاي والجيجات',
+          title: 'مدَار — إدارة الواي فاي والجيجات',
           debugShowCheckedModeBanner: false,
           locale: const Locale('ar'),
           supportedLocales: const [Locale('ar'), Locale('en')],
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
-          themeMode: controller.isDarkMode ? ThemeMode.dark : ThemeMode.light,
-          theme: MadarTheme.light(),
-          darkTheme: MadarTheme.dark(),
+          theme: MadarThemePalette.fromPalette(controller.palette),
           home: HomeShell(controller: controller),
         );
       },
