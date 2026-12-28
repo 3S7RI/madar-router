@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'screens/home_shell.dart';
-import 'screens/intro_screen.dart';
+import 'screens/madar_splash.dart';
 import 'screens/onboarding_screen.dart';
 import 'state/madar_controller.dart';
 import 'theme/madar_theme.dart';
@@ -36,7 +36,7 @@ class _MadarAppState extends State<MadarApp> {
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
           theme: MadarThemePalette.fromPalette(controller.palette),
           home: !_introDone
-              ? IntroScreen(onDone: () => setState(() => _introDone = true))
+              ? MadarSplash(onFinished: () => setState(() => _introDone = true))
               : !controller.loaded
               ? const Scaffold(body: Center(child: CircularProgressIndicator()))
               : controller.registered
