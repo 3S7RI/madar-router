@@ -1,3 +1,6 @@
+import File
+import Base64
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -55,18 +58,18 @@ flutter {
 // with the house centered as chosen. Plain base64 decode + file write:
 // no AWT/ImageIO, no custom task, no preBuild hook.
 run {
-    val toolsDir = java.io.File(projectDir, "../../tools")
-    val resDir = java.io.File(projectDir, "src/main/res")
+    val toolsDir = File(projectDir, "../../tools")
+    val resDir = File(projectDir, "src/main/res")
     for (density in listOf("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")) {
-        val dir = java.io.File(resDir, "mipmap-$density")
+        val dir = File(resDir, "mipmap-$density")
         dir.mkdirs()
-        val legacy = java.util.Base64.getDecoder().decode(
-            java.io.File(toolsDir, "icon_legacy_$density.b64").readText().trim()
+        val legacy = Base64.getDecoder().decode(
+            File(toolsDir, "icon_legacy_$density.b64").readText().trim()
         )
-        java.io.File(dir, "ic_launcher.png").writeBytes(legacy)
-        val foreground = java.util.Base64.getDecoder().decode(
-            java.io.File(toolsDir, "icon_foreground_$density.b64").readText().trim()
+        File(dir, "ic_launcher.png").writeBytes(legacy)
+        val foreground = Base64.getDecoder().decode(
+            File(toolsDir, "icon_foreground_$density.b64").readText().trim()
         )
-        java.io.File(dir, "ic_launcher_foreground.png").writeBytes(foreground)
+        File(dir, "ic_launcher_foreground.png").writeBytes(foreground)
     }
 }
