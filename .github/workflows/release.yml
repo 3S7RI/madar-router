@@ -37,10 +37,45 @@ jobs:
       - name: Publish
         run: |
           cat > notes.md <<'NOTES'
-          - **أندرويد:** `madar-android.apk` (لو التسطيب رفض، امسح النسخة القديمة الأول).
-          - **ويندوز:** `madar-windows.zip`، فك الضغط وافتح `madar_app.exe`.
-          - **آيفون:** `madar-iphone.ipa` غير موقّع، يتسطّب بـ Sideloadly.
+          <div align="center">
+
+          <img src="https://raw.githubusercontent.com/3S7RI/madar-router/main/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" width="110" alt="مدَار">
+
+          # مدَار
+
+          **التحكم الذكي في راوتر البيت**
+
+          ### اختار جهازك ودوس تحميل
+
+          <a href="https://github.com/3S7RI/madar-router/releases/download/downloads/madar-android.apk"><img src="https://img.shields.io/badge/%D8%AA%D8%AD%D9%85%D9%8A%D9%84-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white" height="44" alt="madar-android.apk"></a>
+
+          <a href="https://github.com/3S7RI/madar-router/releases/download/downloads/madar-windows.zip"><img src="https://img.shields.io/badge/%D8%AA%D8%AD%D9%85%D9%8A%D9%84-Windows-0078D4?style=for-the-badge&logoColor=white" height="44" alt="madar-windows.zip"></a>
+
+          <a href="https://github.com/3S7RI/madar-router/releases/download/downloads/madar-iphone.ipa"><img src="https://img.shields.io/badge/%D8%AA%D8%AD%D9%85%D9%8A%D9%84-iPhone-111111?style=for-the-badge&logo=apple&logoColor=white" height="44" alt="madar-iphone.ipa"></a>
+
+          </div>
+
+          ---
+
+          <div dir="rtl">
+
+          ### طريقة التثبيت
+
+          | الجهاز | الخطوات |
+          |---|---|
+          | 🤖 **أندرويد** | افتح الملف ووافق على التثبيت. لو رفض، امسح النسخة القديمة الأول. |
+          | 🪟 **ويندوز** | فك الضغط كله في فولدر، وافتح `madar_app.exe`. |
+          | 🍎 **آيفون** | الملف غير موقّع: ثبّته من الكمبيوتر بـ [Sideloadly](https://sideloadly.io)، وجدده كل 7 أيام. |
+
+          ### قبل ما تبدأ
+
+          - اتصل بواي فاي البيت.
+          - اكتب **باسورد صفحة الراوتر**، مش باسورد الواي فاي.
+
+          > **نسخة تجريبية:** ربط الراوترات لسه بيتجرب على الأجهزة.
+
+          </div>
           NOTES
-          gh release view downloads >/dev/null 2>&1 || gh release create downloads --target "$GITHUB_SHA" --title "مدَار - تحميل كل النسخ" --notes-file notes.md --latest
+          gh release view downloads >/dev/null 2>&1 || gh release create downloads --target "$GITHUB_SHA" --title "تحميل مدَار" --notes-file notes.md --latest
           gh release upload downloads out/* --clobber
-          gh release edit downloads --notes-file notes.md
+          gh release edit downloads --title "تحميل مدَار" --notes-file notes.md
