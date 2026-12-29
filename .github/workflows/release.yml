@@ -1,0 +1,46 @@
+name: Publish downloads page
+
+on:
+  workflow_run:
+    workflows: ["Build APK", "Build Windows and iPhone"]
+    types: [completed]
+  workflow_dispatch:
+  push:
+    branches: [ "main" ]
+    paths: [ ".github/workflows/release.yml" ]
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency: release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Collect the newest successful builds
+        run: |
+          mkdir out
+          latest() { gh run list --workflow="$1" --branch main --status success --limit 1 --json databaseId -q '.[0].databaseId'; }
+          a=$(latest build_apk.yml)
+          d=$(latest build_desktop_ios.yml)
+          gh run download "$a" -n madar-apk -D apk
+          cp apk/app-release.apk out/madar-android.apk
+          gh run download "$d" -n madar-windows -D win
+          (cd win && zip -qr ../out/madar-windows.zip .)
+          gh run download "$d" -n madar-iphone -D ios
+          cp ios/madar-unsigned.ipa out/madar-iphone.ipa
+      - name: Publish
+        run: |
+          cat > notes.md <<'NOTES'
+          - **أندرويد:** `madar-android.apk` (لو التسطيب رفض، امسح النسخة القديمة الأول).
+          - **ويندوز:** `madar-windows.zip`، فك الضغط وافتح `madar_app.exe`.
+          - **آيفون:** `madar-iphone.ipa` غير موقّع، يتسطّب بـ Sideloadly.
+          NOTES
+          gh release view downloads >/dev/null 2>&1 || gh release create downloads --target "$GITHUB_SHA" --title "مدَار - تحميل كل النسخ" --notes-file notes.md --latest
+          gh release upload downloads out/* --clobber
+          gh release edit downloads --notes-file notes.md
