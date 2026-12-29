@@ -24,10 +24,11 @@ class GenericRouterDriver extends RouterDriver {
       try {
         final res = await client.get(endpoint(path)).timeout(config.timeout);
         if (res.statusCode >= 200 && res.statusCode < 500) {
+          // Reaching the page is not a sign-in: the password was not checked.
           return DriverConnectionResult(
-            ok: true,
+            ok: false,
             message:
-                'تم الوصول لراوتر ${profile.vendor} على ${config.host} بنجاح.',
+                'وصلت لصفحة الراوتر على ${config.host}، بس الموديل ده لسه مش مدعوم.',
             detectedModel: _detectModel(res.body),
           );
         }

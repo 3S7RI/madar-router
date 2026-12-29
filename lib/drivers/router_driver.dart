@@ -2,6 +2,7 @@ import 'package:http/http.dart' as http;
 import '../models/network_models.dart';
 import 'generic_driver.dart';
 import 'huawei_driver.dart';
+import 'huawei_ont_driver.dart';
 import 'mikrotik_driver.dart';
 import 'openwrt_driver.dart';
 import 'simulator_driver.dart';
@@ -73,6 +74,7 @@ class DriverRegistry {
   static final List<RouterDriverMeta> catalog = [
     SimulatorDriver.driverMeta,
     HuaweiDriver.driverMeta,
+    HuaweiOntDriver.driverMeta,
     ZteDriver.driverMeta,
     OpenWrtDriver.driverMeta,
     MikroTikDriver.driverMeta,
@@ -89,6 +91,7 @@ class DriverRegistry {
   static RouterDriver create(String id, RouterConnectionConfig config) {
     return switch (id) {
       'huawei' => HuaweiDriver(config),
+      'huawei-ont' => HuaweiOntDriver(config),
       'zte' => ZteDriver(config),
       'openwrt' => OpenWrtDriver(config),
       'mikrotik' => MikroTikDriver(config),

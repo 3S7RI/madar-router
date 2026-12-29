@@ -1,7 +1,9 @@
+import 'dart:io';
 import 'dart:convert';
 import 'dart:math';
 
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -446,9 +448,12 @@ class MadarController extends ChangeNotifier {
   /// Guesses the router family from its login page. 'generic' if unsure.
   Future<(String, String)> _detectRouter() async {
     const marks = {
+      'getrandcount': 'huawei-ont',
+      'getrandcnt': 'huawei-ont',
       'routeros': 'mikrotik',
       'luci': 'openwrt',
       'zxhn': 'zte',
+      'frm_username': 'zte',
       'zte': 'zte',
       'huawei': 'huawei',
       'dg8045': 'huawei',
@@ -458,9 +463,23 @@ class MadarController extends ChangeNotifier {
     };
     for (final host in const ['192.168.1.1', '192.168.0.1']) {
       try {
-        final res = await http
-            .get(Uri.parse('http://$host/'))
-            .timeout(const Duration(seconds: 3));
+        http.Response res;
+        try {
+          res = await http
+              .get(Uri.parse('http://$host/'))
+              .timeout(const Duration(seconds: 3));
+        } catch (_) {
+          // Some gateways only answer on HTTPS with a self-signed certificate.
+          final secure = IOClient(
+              HttpClient()..badCertificateCallback = (cert, h, port) => h == host);
+          try {
+            res = await secure
+                .get(Uri.parse('https://$host/'))
+                .timeout(const Duration(seconds: 3));
+          } finally {
+            secure.close();
+          }
+        }
         final page = '${res.headers['server'] ?? ''} ${res.body}'.toLowerCase();
         if (page.contains('csrf_param') && page.contains('csrf_token')) {
           return ('huawei', host);
@@ -832,6 +851,12 @@ class MadarController extends ChangeNotifier {
   }) async {
     isConnecting = true;
     notifyListeners();
+    // ISP profiles say nothing about the hardware: find out what is there.
+    if (const ['we', 'generic', 'vodafone', 'orange', 'etisalat'].contains(newDriverId)) {
+      final (detected, detectedHost) = await _detectRouter();
+      newDriverId = detected;
+      host = detectedHost;
+    }
     final driver = DriverRegistry.create(
       newDriverId,
       RouterConnectionConfig(
@@ -871,11 +896,12 @@ class MadarController extends ChangeNotifier {
     }
     isRefreshing = true;
     notifyListeners();
-    // Generic/unknown installs: try the Huawei/WE flow, it is the common
-    // Egyptian ISP gateway and detection by login page is unreliable.
-    final id = (driverId == 'generic' || driverId == 'simulator')
-        ? 'huawei'
-        : driverId;
+    var id = driverId;
+    if (const ['we', 'generic', 'simulator'].contains(id)) {
+      final (detected, host) = await _detectRouter();
+      id = detected;
+      routerHost = host;
+    }
     final driver = DriverRegistry.create(
       id,
       RouterConnectionConfig(
