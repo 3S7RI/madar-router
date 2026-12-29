@@ -189,8 +189,10 @@ class SettingsScreen extends StatelessWidget {
           ),
           FilledButton(
             onPressed: () {
-              controller.triggerRebootLog();
               Navigator.pop(ctx);
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('لسه مش مدعوم، اعمله من صفحة الراوتر')),
+              );
             },
             child: const Text('تأكيد'),
           ),
