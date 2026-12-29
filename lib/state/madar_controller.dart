@@ -1,5 +1,6 @@
-import 'dart:io';
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:http/http.dart' as http;
@@ -11,6 +12,7 @@ import '../core/dns_presets.dart';
 import '../core/line_doctor.dart';
 import '../core/quota_engine.dart';
 import '../core/qr_crypto.dart';
+import '../drivers/huawei_ont_driver.dart';
 import '../drivers/router_driver.dart';
 import '../models/network_models.dart';
 import '../theme/madar_themes.dart';
@@ -640,20 +642,128 @@ class MadarController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setDeviceBlocked(String mac, bool blocked) {
+  /// Blocks or allows a device on the router itself. Returns null on success,
+  /// otherwise why nothing changed.
+  Future<String?> setDeviceBlocked(String mac, bool blocked) async {
     final d = devices.where((x) => x.mac == mac).firstOrNull;
-    if (d == null) return;
-    d.blocked = blocked;
-    if (blocked && d.unknown) {
-      _log('تم حظر الجهاز الغريب (${d.mac}) بنجاح.', EventSeverity.success);
-    } else {
-      _log(
-        blocked ? 'تم حظر جهاز ${d.name}.' : 'تم إلغاء حظر ${d.name}.',
-        blocked ? EventSeverity.warning : EventSeverity.success,
-      );
+    if (d == null) return 'الجهاز مش موجود.';
+    if (blocked && await _isThisDevice(d.ip)) {
+      return 'ده الجهاز اللي انت شغال منه، لو حظرته هتفصل عن الراوتر.';
     }
-    _saveToDisk();
+    await _stopMonitor();
+    final driver = DriverRegistry.create(driverId, _config());
+    try {
+      await driver.setDeviceBlocked(mac, blocked);
+    } catch (e) {
+      final why = '$e'.replaceFirst('Exception: ', '').replaceFirst('Unsupported operation: ', '');
+      _log(why, EventSeverity.warning);
+      _startMonitor();
+      notifyListeners();
+      return why;
+    } finally {
+      driver.dispose();
+    }
+    d.blocked = blocked;
+    _log(blocked ? 'تم حظر ${d.name} على الراوتر.' : 'تم السماح لـ ${d.name}.',
+        blocked ? EventSeverity.warning : EventSeverity.success);
+    _startMonitor();
+    await _saveToDisk();
     notifyListeners();
+    return null;
+  }
+
+  Future<bool> _isThisDevice(String ip) async {
+    try {
+      for (final i in await NetworkInterface.list()) {
+        if (i.addresses.any((a) => a.address == ip)) return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  RouterConnectionConfig _config() => RouterConnectionConfig(
+        host: routerHost,
+        username: routerUsername,
+        password: adminPassword.isNotEmpty ? adminPassword : routerPassword,
+        timeout: const Duration(seconds: 6),
+      );
+
+  /// Names the user gave to devices, by MAC. A named device is not a stranger.
+  Map<String, String> customNames = {};
+
+  // ---- live speed
+
+  Timer? _monitor;
+  HuaweiOntDriver? _live;
+  bool _polling = false;
+  int _ticks = 0;
+
+  void _startMonitor() {
+    if (driverId != 'huawei-ont' || _monitor != null) return;
+    _monitor = Timer.periodic(const Duration(seconds: 3), (_) => _poll());
+  }
+
+  Future<void> _stopMonitor() async {
+    _monitor?.cancel();
+    _monitor = null;
+    final live = _live;
+    _live = null;
+    await live?.close();
+  }
+
+  Future<void> _poll() async {
+    if (_polling || isRefreshing || isConnecting) return;
+    _polling = true;
+    try {
+      // Re-read the device list about once a minute.
+      if (++_ticks % 20 == 0) {
+        await refreshRouterData();
+        return;
+      }
+      final live = _live ??= HuaweiOntDriver(_config());
+      final v = await live.counters();
+      if (v != null) {
+        _applyCounters(v.$1, v.$2);
+        notifyListeners();
+      }
+    } catch (_) {
+      // Stop rather than retry: repeated sign-ins can lock the router.
+      await _stopMonitor();
+    } finally {
+      _polling = false;
+    }
+  }
+
+  void _applyCounters(int down, int up) {
+    wanUsedGB = (down + up) / 1e9;
+    hasUsageReading = true;
+    final now = DateTime.now();
+    final last = _lastCounterAt;
+    if (last != null && _lastWanDownBytes != null && down >= _lastWanDownBytes!) {
+      final secs = now.difference(last).inMilliseconds / 1000;
+      // The router updates its counters on its own schedule; wait for a change.
+      if (down == _lastWanDownBytes && up == _lastWanUpBytes && secs < 15) return;
+      if (secs >= 1) {
+        liveDownMbps = (down - _lastWanDownBytes!) * 8 / secs / 1e6;
+        liveUpMbps = (up - (_lastWanUpBytes ?? up)).clamp(0, 1 << 52) * 8 / secs / 1e6;
+        hasSpeedReading = true;
+        downHistory = [...downHistory, liveDownMbps!];
+        upHistory = [...upHistory, liveUpMbps!];
+        if (downHistory.length > 24) {
+          downHistory = downHistory.sublist(downHistory.length - 24);
+          upHistory = upHistory.sublist(upHistory.length - 24);
+        }
+      }
+    }
+    _lastWanDownBytes = down;
+    _lastWanUpBytes = up;
+    _lastCounterAt = now;
+  }
+
+  @override
+  void dispose() {
+    _stopMonitor();
+    super.dispose();
   }
 
   void updateDevice({
@@ -665,6 +775,8 @@ class MadarController extends ChangeNotifier {
     final d = devices.where((x) => x.mac == mac).firstOrNull;
     if (d == null) return;
     d.name = name;
+    customNames[mac] = name;
+    d.unknown = false;
     d.memberId = (memberId == null || memberId.isEmpty) ? null : memberId;
     d.limitMbps = limitMbps;
     if (d.memberId != null) d.unknown = false;
@@ -932,6 +1044,7 @@ class MadarController extends ChangeNotifier {
     }
     isRefreshing = true;
     notifyListeners();
+    await _stopMonitor();
     var id = driverId;
     if (const ['we', 'generic', 'simulator', 'huawei'].contains(id)) {
       final (detected, host) = await _detectRouter();
@@ -987,12 +1100,10 @@ class MadarController extends ChangeNotifier {
         for (final d in snap.devices)
           d
             ..memberId = known[d.mac]?.memberId
-            ..blocked = known[d.mac]?.blocked ?? false
-            ..unknown = known[d.mac]?.memberId == null
-            ..name = (known[d.mac] != null &&
-                    known[d.mac]!.memberId != null)
-                ? known[d.mac]!.name
-                : d.name,
+            // The DN8245V reports its own block list; trust it over ours.
+            ..blocked = id == 'huawei-ont' ? d.blocked : (known[d.mac]?.blocked ?? false)
+            ..unknown = known[d.mac]?.memberId == null && !customNames.containsKey(d.mac)
+            ..name = customNames[d.mac] ?? d.name,
       ];
       hasDevicesReading = true;
     }
@@ -1004,32 +1115,10 @@ class MadarController extends ChangeNotifier {
       }
     }
     if (snap.wanDownBytes != null || snap.wanUpBytes != null) {
-      final down = snap.wanDownBytes ?? 0;
-      final up = snap.wanUpBytes ?? 0;
-      wanUsedGB = (down + up) / 1e9;
-      hasUsageReading = true;
-      final now = DateTime.now();
-      if (_lastCounterAt != null &&
-          _lastWanDownBytes != null &&
-          down >= _lastWanDownBytes!) {
-        final secs = now.difference(_lastCounterAt!).inSeconds;
-        if (secs >= 2) {
-          liveDownMbps = (down - _lastWanDownBytes!) * 8 / secs / 1e6;
-          liveUpMbps = (up - (_lastWanUpBytes ?? up)) * 8 / secs / 1e6;
-          hasSpeedReading = true;
-          downHistory = [...downHistory, liveDownMbps!];
-          upHistory = [...upHistory, liveUpMbps!];
-          if (downHistory.length > 24) {
-            downHistory = downHistory.sublist(downHistory.length - 24);
-            upHistory = upHistory.sublist(upHistory.length - 24);
-          }
-        }
-      }
-      _lastWanDownBytes = down;
-      _lastWanUpBytes = up;
-      _lastCounterAt = now;
+      _applyCounters(snap.wanDownBytes ?? 0, snap.wanUpBytes ?? 0);
     }
     lastReadAt = DateTime.now();
+    _startMonitor();
     lastConnectionMessage =
         'آخر قراءة حقيقية من الراوتر: ${lastReadAt!.hour}:${lastReadAt!.minute.toString().padLeft(2, '0')}';
     _log(lastConnectionMessage!, EventSeverity.success);
@@ -1053,6 +1142,8 @@ class MadarController extends ChangeNotifier {
   }
 
   Future<void> resetAll() async {
+    await _stopMonitor();
+    customNames = {};
     _seedDefaults();
     _clearData();
     routerHost = '192.168.1.1';
@@ -1086,6 +1177,7 @@ class MadarController extends ChangeNotifier {
     'driverId': driverId,
     'routerHost': routerHost,
     'routerModel': routerModel,
+    'customNames': customNames,
     'planGB': planGB,
     'usedGB': usedGB,
     'nightSaver': nightSaver,
@@ -1133,6 +1225,7 @@ class MadarController extends ChangeNotifier {
       guestTempPassword = (map['guestTempPassword'] as String?) ?? '';
       routerHost = (map['routerHost'] as String?) ?? '192.168.1.1';
       routerModel = (map['routerModel'] as String?) ?? 'WE DG8045';
+      customNames = Map<String, String>.from((map['customNames'] as Map?) ?? {});
       planGB = (map['planGB'] as num?)?.toDouble() ?? 200;
       usedGB = (map['usedGB'] as num?)?.toDouble() ?? 128.4;
       nightSaver = (map['nightSaver'] as bool?) ?? false;

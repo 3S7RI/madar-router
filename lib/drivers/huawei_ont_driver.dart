@@ -47,13 +47,13 @@ class HuaweiOntDriver extends RouterDriver {
     vendor: 'Huawei',
     name: 'Huawei DN8245V (WE)',
     models: ['DN8245V', 'HG8245H', 'EG8145V5'],
-    quotaSummary: 'قراءة فقط: الأجهزة المتصلة وبيانات خط DSL',
+    quotaSummary: 'الأجهزة المتصلة، الخط، الاستهلاك الكلي، والحظر',
     isExactQuota: false,
     defaultHost: '192.168.1.1',
     capabilities: RouterCapabilities(
       perDeviceQuota: false,
       perDeviceSpeedLimit: false,
-      macFiltering: false,
+      macFiltering: true,
       guestWifi: false,
       dnsConfig: false,
       dslDiagnostics: true,
@@ -154,33 +154,215 @@ class HuaweiOntDriver extends RouterDriver {
     ];
   }
 
+  // ---- pages and writes
+
+  static const _wifiFilter = 'html/bbsp/wlanmacfilter/wlanmacfilter.asp';
+  static const _lanFilter = 'html/bbsp/macfilter/macfilter.asp';
+  static const _sec = 'InternetGatewayDevice.X_HW_Security';
+
+  bool _expired(http.Response r) =>
+      r.statusCode == 403 ||
+      r.statusCode == 302 ||
+      r.body.contains('function GetRandCnt') ||
+      r.body.contains('/login.asp');
+
+  Future<String> _page(String path) async {
+    final r = await client
+        .get(_uri('/$path'), headers: _headers)
+        .timeout(config.timeout);
+    if (_expired(r) || r.statusCode >= 400) {
+      throw Exception('الراوتر ما فتحش الصفحة المطلوبة (${r.statusCode}).');
+    }
+    return r.body;
+  }
+
+  static String? _var(String text, String name) =>
+      RegExp('var\\s+$name\\s*=\\s*["\']?(\\w*)').firstMatch(text)?.group(1);
+
+  static String _mac(String s) => s.toUpperCase().replaceAll('-', ':');
+
+  static bool _isMac(String s) =>
+      RegExp(r'^([0-9A-F]{2}:){5}[0-9A-F]{2}$').hasMatch(s);
+
+  Future<_Filter> _filter(String page) async {
+    final t = await _page(page);
+    final wifi = page == _wifiFilter;
+    final enable = _var(t, 'enableFilter');
+    final mode = _var(t, 'Mode');
+    final at = wifi ? 3 : 1;
+    return _Filter(
+      wifi: wifi,
+      page: page,
+      understood: (enable == '0' || enable == '1') && (mode == '0' || mode == '1'),
+      enabled: enable == '1',
+      allowMode: mode == '1',
+      rules: [
+        for (final a in objects(t, ['stMacFilter']))
+          if (a.length > at && _isMac(_mac(a[at])))
+            (path: a[0], ssid: wifi ? a[1] : '', mac: _mac(a[at])),
+      ],
+    );
+  }
+
+  Future<void> _write(String verb, String page, String query, Map<String, String> fields) async {
+    final html = await _page(page);
+    var token = RegExp(r'id="hwonttoken"[^>]*value="([0-9a-fA-F]+)"').firstMatch(html)?.group(1) ??
+        RegExp(r'value="([0-9a-fA-F]+)"[^>]*id="hwonttoken"').firstMatch(html)?.group(1);
+    token ??= (await _post('/html/ssmp/common/GetRandToken.asp')).body.replaceAll('ï»¿', '').trim();
+    final dir = page.substring(0, page.lastIndexOf('/'));
+    final q = [if (query.isNotEmpty) query, 'RequestFile=$page'].join('&');
+    final r = await client.post(
+      _uri('/$dir/$verb.cgi?$q'),
+      headers: {..._headers, 'Referer': '$_scheme://${config.host}/$page'},
+      body: {...fields, 'x.X_HW_Token': token},
+    ).timeout(const Duration(seconds: 35));
+    if (_expired(r) || r.statusCode >= 400) {
+      throw Exception('الراوتر رفض العملية (${r.statusCode}).');
+    }
+  }
+
+  Future<Set<String>> _blockedMacs() async {
+    final out = <String>{};
+    for (final page in const [_wifiFilter, _lanFilter]) {
+      try {
+        final f = await _filter(page);
+        if (f.enabled && !f.allowMode) out.addAll(f.rules.map((r) => r.mac));
+      } catch (_) {
+        // This firmware may not have one of the two pages.
+      }
+    }
+    return out;
+  }
+
   Future<List<NetworkDevice>> _devices() async {
     final res = await _post('/html/bbsp/common/GetLanUserDevInfo.asp');
+    final signals = <String, int>{};
+    try {
+      final st = await _post('/html/amp/wlaninfo/getassociateddeviceinfo.asp');
+      for (final a in objects(st.body, ['stAssociatedDevice'])) {
+        final dbm = a.length > 5 ? int.tryParse(a[5].trim()) : null;
+        if (dbm != null && dbm < 0) {
+          signals[_mac(a[1])] = ((dbm + 90) * 2).clamp(0, 100).toInt();
+        }
+      }
+    } catch (_) {
+      // Signal strength is optional.
+    }
+    final blocked = await _blockedMacs();
     final byMac = <String, NetworkDevice>{};
+    NetworkDevice device(String mac, String name, String ip, bool online) => NetworkDevice(
+          mac: mac,
+          name: name.isEmpty ? 'جهاز $mac' : name,
+          vendor: '',
+          kind: DeviceKind.phone,
+          ip: ip,
+          memberId: null,
+          online: online,
+          blocked: blocked.contains(mac),
+          unknown: true,
+          signal: signals[mac] ?? 0,
+          downMbps: 0,
+          usedGB: 0,
+          limitMbps: 0,
+        );
     for (final a in objects(res.body, ['USERDevice', 'USERDeviceNew'])) {
       if (a.length < 7) continue;
-      final mac = a[2].toUpperCase().replaceAll('-', ':');
-      if (!RegExp(r'^([0-9A-F]{2}:){5}[0-9A-F]{2}$').hasMatch(mac)) continue;
-      final online = a[6].toLowerCase() == 'online';
-      if (byMac[mac]?.online == true) continue;
+      final mac = _mac(a[2]);
+      if (!_isMac(mac)) continue;
+      // The router remembers old leases; list only what is connected now.
+      if (a[6].toLowerCase() != 'online') continue;
       final host = a.length > 9 && a[9] != '--' ? a[9].trim() : '';
-      byMac[mac] = NetworkDevice(
-        mac: mac,
-        name: host.isEmpty ? 'جهاز $mac' : host,
-        vendor: '',
-        kind: DeviceKind.unknown,
-        ip: a[1],
-        memberId: null,
-        online: online,
-        blocked: false,
-        unknown: true,
-        signal: 0,
-        downMbps: 0,
-        usedGB: 0,
-        limitMbps: 0,
-      );
+      byMac[mac] = device(mac, host, a[1], true);
+    }
+    for (final mac in blocked) {
+      byMac.putIfAbsent(mac, () => device(mac, '', '', false));
     }
     return byMac.values.toList();
+  }
+
+  /// Total bytes (down, up) since the router started, or null if it has none.
+  Future<(int, int)?> _wan() async {
+    try {
+      final t = await _page('html/bbsp/waninfo/waninfo_tedata.asp');
+      var rx = 0, tx = 0;
+      for (final a in objects(t, ['WANStats'])) {
+        if (a.length < 7) continue;
+        tx += int.tryParse(a[2].trim()) ?? 0;
+        rx += int.tryParse(a[6].trim()) ?? 0;
+      }
+      return rx == 0 && tx == 0 ? null : (rx, tx);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  bool _monitoring = false;
+
+  /// Reads only the traffic counters, keeping the session open between calls.
+  /// Returns null when they cannot be read; a refused sign-in is not retried.
+  Future<(int, int)?> counters() async {
+    if (!_monitoring) {
+      if (await _login() != null) throw Exception('sign-in refused');
+      _monitoring = true;
+    }
+    final v = await _wan();
+    if (v == null) _monitoring = false;
+    return v;
+  }
+
+  Future<void> close() async {
+    if (_monitoring) await _logout();
+    _monitoring = false;
+    dispose();
+  }
+
+  Future<void> _block(String mac, bool blocked) async {
+    final pages = <_Filter>[];
+    for (final page in const [_wifiFilter, _lanFilter]) {
+      try {
+        pages.add(await _filter(page));
+      } catch (_) {}
+    }
+    if (pages.isEmpty) throw Exception('مقدرتش أفتح صفحة الحظر في الراوتر.');
+    if (!blocked) {
+      for (final f in pages) {
+        final mine = f.rules.where((r) => r.mac == mac).toList();
+        if (mine.isEmpty) continue;
+        await _write('del', f.page, 'x=$_sec.${f.wifi ? 'WLANMacFilter' : 'MacFilter'}',
+            {for (final r in mine) r.path: ''});
+      }
+      if ((await _blockedMacs()).contains(mac)) throw Exception('الراوتر لسه حاظر الجهاز.');
+      return;
+    }
+    // Check everything before the first write, so a refusal changes nothing.
+    for (final f in pages) {
+      if (!f.understood) throw Exception('مقدرتش أقرا إعداد الحظر، فما غيرتش حاجة.');
+      if (f.allowMode) {
+        throw Exception('فلتر الراوتر على وضع "السماح لقايمة بس". غيره من صفحة الراوتر الأول.');
+      }
+      if (!f.enabled && f.rules.any((r) => r.mac != mac)) {
+        throw Exception('فيه قايمة حظر قديمة مقفولة في الراوتر. امسحها من صفحته الأول.');
+      }
+    }
+    for (final f in pages) {
+      final target = 'x=$_sec.${f.wifi ? 'WLANMacFilter' : 'MacFilter'}';
+      // Wi-Fi rules are per network: instance 1 is 2.4 GHz, 5 is 5 GHz.
+      for (final ssid in f.wifi ? const ['SSID-1', 'SSID-5'] : const ['']) {
+        if (f.rules.any((r) => r.mac == mac && r.ssid == ssid)) continue;
+        await _write('add', f.page, target, {
+          'x.SourceMACAddress': mac,
+          if (f.wifi) ...{'x.DeviceName': 'Madar', 'x.SSIDName': ssid, 'x.Enable': '1'},
+          if (!f.wifi) 'x.DeviceAlias': 'Madar',
+        });
+      }
+      if (!f.enabled) {
+        await _write('set', f.page, 'x=$_sec',
+            {'x.${f.wifi ? 'WlanMacFilterRight' : 'MacFilterRight'}': '1'});
+      }
+    }
+    if (!(await _blockedMacs()).contains(mac)) {
+      throw Exception('الراوتر قبل الطلب بس ما حفظش الحظر.');
+    }
   }
 
   Future<LineStats?> _line() async {
@@ -238,18 +420,27 @@ class HuaweiOntDriver extends RouterDriver {
     final errors = <String>[];
     var devices = <NetworkDevice>[];
     LineStats? line;
+    (int, int)? wan;
     try {
       final err = await _login();
       if (err != null) return RouterSnapshot(errors: [err]);
       devices = await _devices();
       line = await _line();
+      wan = await _wan();
     } catch (e) {
       errors.add('القراءة وقفت: $e');
     }
     await _logout();
     if (devices.isEmpty) errors.add('الراوتر ما طلّعش قائمة أجهزة.');
     if (line == null) errors.add('الراوتر ما طلّعش بيانات خط DSL.');
-    return RouterSnapshot(model: 'Huawei DN8245V', devices: devices, lineStats: line, errors: errors);
+    return RouterSnapshot(
+      model: 'Huawei DN8245V',
+      devices: devices,
+      lineStats: line,
+      wanDownBytes: wan?.$1,
+      wanUpBytes: wan?.$2,
+      errors: errors,
+    );
   }
 
   @override
@@ -266,7 +457,15 @@ class HuaweiOntDriver extends RouterDriver {
       'التعديل على الراوتر ده لسه مش مدعوم. استخدم صفحة الراوتر.');
 
   @override
-  Future<void> setDeviceBlocked(String mac, bool blocked) async => _readOnly();
+  Future<void> setDeviceBlocked(String mac, bool blocked) async {
+    final err = await _login();
+    if (err != null) throw Exception(err);
+    try {
+      await _block(_mac(mac), blocked);
+    } finally {
+      await _logout();
+    }
+  }
 
   @override
   Future<void> setDeviceSpeedLimit(String mac, int limitMbps) async => _readOnly();
@@ -279,4 +478,22 @@ class HuaweiOntDriver extends RouterDriver {
 
   @override
   Future<void> reboot() async => _readOnly();
+}
+
+class _Filter {
+  const _Filter({
+    required this.wifi,
+    required this.page,
+    required this.understood,
+    required this.enabled,
+    required this.allowMode,
+    required this.rules,
+  });
+
+  final bool wifi;
+  final String page;
+  final bool understood;
+  final bool enabled;
+  final bool allowMode;
+  final List<({String path, String ssid, String mac})> rules;
 }

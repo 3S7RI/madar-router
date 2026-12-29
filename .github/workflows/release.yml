@@ -42,7 +42,7 @@ jobs:
           cat > notes.md <<'NOTES'
           <div align="center">
 
-          <img src="https://raw.githubusercontent.com/3S7RI/madar-router/main/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" width="110" alt="مدَار">
+          <img src="https://raw.githubusercontent.com/3S7RI/madar-router/main/tools/icon.png" width="110" alt="مدَار">
 
           # مدَار
 

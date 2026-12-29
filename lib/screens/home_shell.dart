@@ -6,7 +6,6 @@ import '../theme/madar_theme.dart';
 import '../widgets/madar_logo.dart';
 import 'dashboard_screen.dart';
 import 'devices_screen.dart';
-import 'members_screen.dart';
 import 'network_screen.dart';
 import 'settings_screen.dart';
 
@@ -24,7 +23,8 @@ class _HomeShellState extends State<HomeShell> {
 
   void _navigate(int tabIndex, {int? networkSubTab}) {
     setState(() {
-      _tabIndex = tabIndex;
+      // Other screens still use the old numbering, which had a members tab.
+      _tabIndex = const [0, 1, 1, 2, 3][tabIndex];
       if (networkSubTab != null) _networkSubTab = networkSubTab;
     });
   }
@@ -142,7 +142,6 @@ class _HomeShellState extends State<HomeShell> {
         index: _tabIndex,
         children: [
           DashboardScreen(controller: c, onNavigate: _navigate),
-          MembersScreen(controller: c),
           DevicesScreen(controller: c),
           NetworkScreen(
             controller: c,
@@ -160,11 +159,6 @@ class _HomeShellState extends State<HomeShell> {
             icon: const Icon(Icons.home_outlined),
             selectedIcon: const Icon(Icons.home_rounded),
             label: s.home,
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.groups_outlined),
-            selectedIcon: const Icon(Icons.groups_rounded),
-            label: s.members,
           ),
           NavigationDestination(
             icon: Badge(

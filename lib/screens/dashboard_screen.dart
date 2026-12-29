@@ -31,8 +31,6 @@ class DashboardScreen extends StatelessWidget {
         ? MadarColors.warning
         : scheme.primary;
 
-    final sortedMembers = [...controller.members]
-      ..sort((a, b) => b.percent.compareTo(a.percent));
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
@@ -122,12 +120,11 @@ class DashboardScreen extends StatelessWidget {
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                     ),
-                    onPressed: () {
-                      controller.setDeviceBlocked(intruders.first.mac, true);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('تم حظر الجهاز الغريب فوراً'),
-                        ),
+                    onPressed: () async {
+                      final messenger = ScaffoldMessenger.of(context);
+                      final err = await controller.setDeviceBlocked(intruders.first.mac, true);
+                      messenger.showSnackBar(
+                        SnackBar(content: Text(err ?? 'تم حظر الجهاز على الراوتر')),
                       );
                     },
                     child: const Text('حظر'),
@@ -404,81 +401,6 @@ class DashboardScreen extends StatelessWidget {
               onTap: () => _showQrSheet(context),
             ),
           ],
-        ),
-
-        const SizedBox(height: 12),
-
-        // Members Snapshot
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    const Text(
-                      'استهلاك الأعضاء',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 15,
-                      ),
-                    ),
-                    const Spacer(),
-                    TextButton(
-                      onPressed: () => onNavigate(1),
-                      child: const Text('إدارة الحصص'),
-                    ),
-                  ],
-                ),
-                if (sortedMembers.isEmpty)
-                  const Text('لسه مفيش أعضاء — ضيفهم من «إدارة الحصص».'),
-                for (final m in sortedMembers.take(4)) ...[
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          m.paused ? '${m.name} (موقوف)' : m.name,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        controller.hasUsageReading
-                            ? '${m.usedGB.toStringAsFixed(1)} / ${m.monthlyGB.toStringAsFixed(0)} GB'
-                            : '— / ${m.monthlyGB.toStringAsFixed(0)} GB',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurface.withValues(alpha: 0.7),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: LinearProgressIndicator(
-                      value: controller.hasUsageReading
-                          ? (m.percent / 100).clamp(0, 1)
-                          : 0,
-                      minHeight: 7,
-                      backgroundColor: scheme.surfaceContainerHighest,
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        m.paused
-                            ? Colors.grey
-                            : m.percent >= 100
-                            ? MadarColors.error
-                            : m.percent >= 80
-                            ? MadarColors.warning
-                            : Color(m.colorValue),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
         ),
 
         const SizedBox(height: 12),

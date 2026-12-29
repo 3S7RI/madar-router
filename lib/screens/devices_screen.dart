@@ -158,7 +158,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
                               ],
                             ),
                             Text(
-                              '${d.vendor} • ${d.ip}',
+                              d.ip,
                               style: Theme.of(context).textTheme.bodySmall
                                   ?.copyWith(
                                     color: scheme.onSurface.withValues(
@@ -182,47 +182,24 @@ class _DevicesScreenState extends State<DevicesScreen> {
                           ),
                           padding: const EdgeInsets.symmetric(horizontal: 12),
                         ),
-                        onPressed: () {
-                          c.setDeviceBlocked(d.mac, !d.blocked);
-                          ScaffoldMessenger.of(context).showSnackBar(
+                        onPressed: () async {
+                          final messenger = ScaffoldMessenger.of(context);
+                          final block = !d.blocked;
+                          messenger.showSnackBar(
+                            const SnackBar(content: Text('جاري التنفيذ على الراوتر...')),
+                          );
+                          final err = await c.setDeviceBlocked(d.mac, block);
+                          messenger.hideCurrentSnackBar();
+                          messenger.showSnackBar(
                             SnackBar(
-                              content: Text(
-                                d.blocked
-                                    ? 'تم حظر ${d.name}'
-                                    : 'تم السماح لـ ${d.name}',
-                              ),
+                              content: Text(err ??
+                                  (block ? 'تم حظر ${d.name}' : 'تم السماح لـ ${d.name}')),
                             ),
                           );
                         },
                         child: Text(d.blocked ? 'سماح' : 'حظر'),
                       ),
                     ],
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 10,
-                      horizontal: 12,
-                    ),
-                    decoration: BoxDecoration(
-                      color: scheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceAround,
-                      children: [
-                        _MiniMetric(
-                          label: 'السرعة',
-                          value:
-                              '${d.effectiveDownMbps.toStringAsFixed(1)} Mbps',
-                        ),
-                        _MiniMetric(
-                          label: 'الاستهلاك',
-                          value: '${d.usedGB.toStringAsFixed(1)} GB',
-                        ),
-                        _MiniMetric(label: 'الإشارة', value: '${d.signal}%'),
-                      ],
-                    ),
                   ),
                   const SizedBox(height: 10),
                   Row(
@@ -238,23 +215,10 @@ class _DevicesScreenState extends State<DevicesScreen> {
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: scheme.surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          c.memberById(d.memberId)?.name ?? 'بدون عضو',
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                      ),
+                      if (d.signal > 0) Text('الإشارة ${d.signal}%'),
                       TextButton(
                         onPressed: () => _openDeviceSheet(context, d),
-                        child: const Text('تحكم'),
+                        child: const Text('تسمية'),
                       ),
                     ],
                   ),
@@ -280,8 +244,6 @@ class _DevicesScreenState extends State<DevicesScreen> {
   void _openDeviceSheet(BuildContext context, NetworkDevice d) {
     final c = widget.controller;
     final nameCtrl = TextEditingController(text: d.name);
-    var selectedMember = d.memberId ?? '';
-    var limitMbps = d.limitMbps.toDouble();
 
     showModalBottomSheet<void>(
       context: context,
@@ -301,7 +263,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'تحكم في جهاز ${d.name}',
+                  'اسم جهاز ${d.name}',
                   style: Theme.of(ctx).textTheme.titleMedium
                       ?.copyWith(fontWeight: FontWeight.w800),
                 ),
@@ -309,44 +271,6 @@ class _DevicesScreenState extends State<DevicesScreen> {
                 TextField(
                   controller: nameCtrl,
                   decoration: const InputDecoration(labelText: 'اسم الجهاز'),
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: c.members.any((m) => m.id == selectedMember)
-                      ? selectedMember
-                      : '',
-                  decoration: const InputDecoration(labelText: 'تعيين لعضو'),
-                  items: [
-                    const DropdownMenuItem(
-                      value: '',
-                      child: Text('بدون تعيين'),
-                    ),
-                    for (final m in c.members)
-                      DropdownMenuItem(value: m.id, child: Text(m.name)),
-                  ],
-                  onChanged: (v) =>
-                      setSheetState(() => selectedMember = v ?? ''),
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text('الحد الأقصى للسرعة'),
-                    Text(
-                      limitMbps == 0 ? 'بلا حد' : '${limitMbps.round()} Mbps',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: Theme.of(ctx).colorScheme.primary,
-                      ),
-                    ),
-                  ],
-                ),
-                Slider(
-                  value: limitMbps,
-                  min: 0,
-                  max: 30,
-                  divisions: 30,
-                  onChanged: (v) => setSheetState(() => limitMbps = v),
                 ),
                 const SizedBox(height: 12),
                 Row(
@@ -364,8 +288,8 @@ class _DevicesScreenState extends State<DevicesScreen> {
                           name: nameCtrl.text.trim().isEmpty
                               ? d.name
                               : nameCtrl.text.trim(),
-                          memberId: selectedMember,
-                          limitMbps: limitMbps.round(),
+                          memberId: d.memberId,
+                          limitMbps: d.limitMbps,
                         );
                         Navigator.pop(ctx);
                       },
@@ -378,33 +302,6 @@ class _DevicesScreenState extends State<DevicesScreen> {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _MiniMetric extends StatelessWidget {
-  const _MiniMetric({required this.label, required this.value});
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Column(
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 11.5,
-            color: scheme.onSurface.withValues(alpha: 0.65),
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-        ),
-      ],
     );
   }
 }

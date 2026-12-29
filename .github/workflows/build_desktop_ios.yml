@@ -18,6 +18,7 @@ jobs:
       - name: Phone-sized window with a proper title
         shell: bash
         run: |
+          cp tools/app_icon.ico windows/runner/resources/app_icon.ico
           f=windows/runner/main.cpp
           sed -i 's/Win32Window::Size size(1280, 720)/Win32Window::Size size(480, 700)/; s/L"madar_app"/L"Madar"/' $f
       - name: Build
@@ -42,6 +43,14 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :NSLocalNetworkUsageDescription string مدار محتاج يوصل للراوتر على شبكة البيت" $P
           /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" $P
           /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" $P
+      - name: App icon
+        run: |
+          for f in ios/Runner/Assets.xcassets/AppIcon.appiconset/*.png; do
+            w=$(sips -g pixelWidth "$f" | awk '/pixelWidth/{print $2}')
+            sips -z "$w" "$w" tools/icon.png --out "$f"
+            # The App Store icon must not be transparent; flatten on JPEG.
+            sips -s format jpeg "$f" --out /tmp/i.jpg && sips -s format png /tmp/i.jpg --out "$f"
+          done
       - name: Build without signing
         run: flutter build ios --release --no-codesign
       - name: Package IPA

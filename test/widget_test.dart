@@ -110,12 +110,8 @@ void main() {
     await tester.pumpWidget(MadarApp(controller: controller));
     await tester.pumpAndSettle();
 
-    expect(find.text('مَدار'), findsOneWidget);
+    expect(find.text('مدَار'), findsOneWidget);
     expect(find.text('استهلاك الباقة الشهرية'), findsOneWidget);
-
-    await tester.tap(find.text('الأعضاء'));
-    await tester.pumpAndSettle();
-    expect(find.text('توزيع حصص الجيجات'), findsOneWidget);
 
     await tester.tap(find.text('الأجهزة'));
     await tester.pumpAndSettle();
