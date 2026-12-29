@@ -856,6 +856,13 @@ class MadarController extends ChangeNotifier {
       final (detected, detectedHost) = await _detectRouter();
       newDriverId = detected;
       host = detectedHost;
+    } else if (newDriverId == 'huawei') {
+      // DN8245V uses a different sign-in from the HG630 family.
+      final (detected, detectedHost) = await _detectRouter();
+      if (detected == 'huawei-ont') {
+        newDriverId = detected;
+        host = detectedHost;
+      }
     }
     final driver = DriverRegistry.create(
       newDriverId,
@@ -897,10 +904,13 @@ class MadarController extends ChangeNotifier {
     isRefreshing = true;
     notifyListeners();
     var id = driverId;
-    if (const ['we', 'generic', 'simulator'].contains(id)) {
+    if (const ['we', 'generic', 'simulator', 'huawei'].contains(id)) {
       final (detected, host) = await _detectRouter();
-      id = detected;
-      routerHost = host;
+      // A saved "huawei" choice only changes when this is clearly a DN8245V.
+      if (id != 'huawei' || detected == 'huawei-ont') {
+        id = detected;
+        routerHost = host;
+      }
     }
     final driver = DriverRegistry.create(
       id,
