@@ -446,6 +446,10 @@ class MadarController extends ChangeNotifier {
   }
 
   /// Guesses the router family from its login page. 'generic' if unsure.
+  /// What the router answered when it could not be identified. Shown to the
+  /// user so an unsupported page can be diagnosed from a screenshot.
+  String lastProbe = '';
+
   Future<(String, String)> _detectRouter() async {
     const marks = {
       'getrandcount': 'huawei-ont',
@@ -461,38 +465,57 @@ class MadarController extends ChangeNotifier {
       'tenda': 'tenda',
       'd-link': 'dlink',
     };
+    final report = <String>[];
+    var answered = '';
     for (final host in const ['192.168.1.1', '192.168.0.1']) {
-      try {
-        http.Response res;
+      for (final scheme in const ['http', 'https']) {
+        final client = IOClient(
+            HttpClient()..badCertificateCallback = (cert, h, port) => h == host);
         try {
-          res = await http
-              .get(Uri.parse('http://$host/'))
-              .timeout(const Duration(seconds: 3));
-        } catch (_) {
-          // Some gateways only answer on HTTPS with a self-signed certificate.
-          final secure = IOClient(
-              HttpClient()..badCertificateCallback = (cert, h, port) => h == host);
+          // Ask for the DN8245V sign-in token directly: its front page may be
+          // only a redirect with nothing to recognise.
           try {
-            res = await secure
-                .get(Uri.parse('https://$host/'))
-                .timeout(const Duration(seconds: 3));
-          } finally {
-            secure.close();
+            final token = await client
+                .post(Uri.parse('$scheme://$host/asp/GetRandCount.asp'))
+                .timeout(const Duration(seconds: 4));
+            final text = token.body.replaceAll('ï»¿', '').trim();
+            if (token.statusCode == 200 &&
+                RegExp(r'^[0-9a-fA-F]{8,}$').hasMatch(text)) {
+              lastProbe = '';
+              return ('huawei-ont', host);
+            }
+          } catch (_) {
+            // Not this family, or this scheme is closed. The GET reports why.
           }
+          final res = await client
+              .get(Uri.parse('$scheme://$host/'))
+              .timeout(const Duration(seconds: 4));
+          answered = host;
+          final page = '${res.headers['server'] ?? ''} ${res.body}'.toLowerCase();
+          if (page.contains('csrf_param') && page.contains('csrf_token')) {
+            lastProbe = '';
+            return ('huawei', host);
+          }
+          for (final e in marks.entries) {
+            if (RegExp('\\b${e.key}').hasMatch(page)) {
+              lastProbe = '';
+              return (e.value, host);
+            }
+          }
+          final title =
+              RegExp(r'<title>([^<]{0,40})').firstMatch(page)?.group(1)?.trim();
+          report.add('$scheme $host: ${res.statusCode}, ${res.body.length}b, ${title ?? '-'}');
+        } catch (e) {
+          final why = '$e';
+          report.add('$scheme $host: ${why.length > 90 ? why.substring(0, 90) : why}');
+        } finally {
+          client.close();
         }
-        final page = '${res.headers['server'] ?? ''} ${res.body}'.toLowerCase();
-        if (page.contains('csrf_param') && page.contains('csrf_token')) {
-          return ('huawei', host);
-        }
-        for (final e in marks.entries) {
-          if (RegExp('\\b${e.key}').hasMatch(page)) return (e.value, host);
-        }
-        return ('generic', host);
-      } catch (_) {
-        // try the next common address
       }
+      if (answered.isNotEmpty) break;
     }
-    return ('generic', '192.168.1.1');
+    lastProbe = report.join('\n');
+    return ('generic', answered.isEmpty ? '192.168.1.1' : answered);
   }
 
   void _log(String msg, [EventSeverity severity = EventSeverity.info]) {
@@ -872,8 +895,12 @@ class MadarController extends ChangeNotifier {
         password: password,
       ),
     );
-    final result = await driver.connect();
+    var result = await driver.connect();
     driver.dispose();
+    if (!result.ok && lastProbe.isNotEmpty) {
+      result = DriverConnectionResult(
+          ok: false, message: '${result.message}\n\n$lastProbe');
+    }
     isConnecting = false;
     lastConnectionMessage = result.message;
     if (result.ok) {
