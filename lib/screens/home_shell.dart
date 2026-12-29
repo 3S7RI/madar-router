@@ -207,10 +207,9 @@ class _HomeShellState extends State<HomeShell> {
               foregroundColor: Colors.black,
             ),
             onPressed: () {
-              widget.controller.triggerRebootLog();
               Navigator.pop(ctx);
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('جاري إعادة تشغيل الراوتر...')),
+                const SnackBar(content: Text('لسه مش مدعوم، اعمله من صفحة الراوتر')),
               );
             },
             child: const Text('تأكيد'),

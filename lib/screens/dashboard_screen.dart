@@ -7,7 +7,7 @@ import '../models/network_models.dart';
 import 'guest_qr_screen.dart';
 import '../state/madar_controller.dart';
 import '../theme/madar_theme.dart';
-import '../widgets/speed_chart.dart';
+import '../widgets/theme_layouts.dart';
 
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({
@@ -21,452 +21,432 @@ class DashboardScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fc = controller.forecast;
-    final line = controller.lineDiagnosis;
+    final layout = layoutOf(controller.themeId);
     final intruders = controller.intruders;
-    final scheme = Theme.of(context).colorScheme;
-    final gaugeColor = fc.percentUsed >= 90
-        ? MadarColors.error
-        : fc.percentUsed >= 75
-        ? MadarColors.warning
-        : scheme.primary;
-
-
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Row(
-              children: [
-                Icon(
-                  controller.loginFailed
-                      ? Icons.cloud_off_rounded
-                      : Icons.router_rounded,
-                  color: controller.loginFailed
-                      ? MadarColors.error
-                      : MadarColors.success,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    controller.isRefreshing
-                        ? 'جاري تسجيل الدخول على الراوتر وقراءة البيانات...'
-                        : controller.loginFailed
-                        ? (controller.routerError ??
-                              'تعذر تسجيل الدخول على الراوتر')
-                        : controller.lastReadAt != null
-                        ? 'آخر قراءة حقيقية: ${controller.lastReadAt!.hour}:${controller.lastReadAt!.minute.toString().padLeft(2, '0')} • ${controller.devices.length} جهاز من الراوتر${controller.routerError != null ? '\n${controller.routerError}' : ''}'
-                        : 'لسه ما قريناش من الراوتر، دوس تحديث فوق',
-                    style: const TextStyle(fontSize: 12.5, height: 1.4),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+        _status(context),
+        const SizedBox(height: 12),
+        _usage(context, layout),
+        const SizedBox(height: 12),
+        _speed(context, layout),
+        const SizedBox(height: 12),
+        _actions(context, layout),
         const SizedBox(height: 12),
         if (intruders.isNotEmpty) ...[
-          Card(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(
-                controller.palette.cardRadius,
-              ),
-              side: const BorderSide(color: MadarColors.error),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: MadarColors.error.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(
-                      Icons.warning_amber_rounded,
-                      color: MadarColors.error,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'تنبيه أمان: جهاز غريب متصل',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            color: MadarColors.error,
-                          ),
-                        ),
-                        Text(
-                          '${intruders.first.ip} • ${intruders.first.mac}',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: scheme.onSurface.withValues(alpha: 0.7),
-                              ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ),
-                  ),
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: MadarColors.error,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                    ),
-                    onPressed: () async {
-                      final messenger = ScaffoldMessenger.of(context);
-                      final err = await controller.setDeviceBlocked(intruders.first.mac, true);
-                      messenger.showSnackBar(
-                        SnackBar(content: Text(err ?? 'تم حظر الجهاز على الراوتر')),
-                      );
-                    },
-                    child: const Text('حظر'),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          _alert(context, intruders.first),
           const SizedBox(height: 12),
         ],
+        _devices(context, layout),
+      ],
+    );
+  }
 
-        // Hero Bundle Overview Card
-        if (!controller.hasUsageReading)
-          const _NoReading(
-            title: 'استهلاك الباقة الشهرية',
-            icon: Icons.data_usage_rounded,
-          )
-        else
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'استهلاك منذ تشغيل الراوتر',
-                            style: Theme.of(context).textTheme.labelMedium
-                                ?.copyWith(
-                                  color: scheme.onSurface.withValues(
-                                    alpha: 0.65,
-                                  ),
-                                ),
-                          ),
-                          const SizedBox(height: 4),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.baseline,
-                            textBaseline: TextBaseline.alphabetic,
-                            children: [
-                              Text(
-                                (controller.wanUsedGB ?? fc.usedGB).toStringAsFixed(2),
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .headlineMedium
-                                    ?.copyWith(fontWeight: FontWeight.w800),
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                'GB',
-                                style: Theme.of(context).textTheme.bodyMedium
-                                    ?.copyWith(
-                                      color: scheme.onSurface.withValues(
-                                        alpha: 0.6,
-                                      ),
-                                    ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'ده عدّاد الراوتر من آخر تشغيل، مش استهلاك الباقة الشهري',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    BundleGauge(
-                      percent: fc.percentUsed,
-                      color: gaugeColor,
-                      strokeWidth: controller.palette.gaugeWidth,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: scheme.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        fc.willFinishEarly
-                            ? Icons.trending_up_rounded
-                            : Icons.verified_rounded,
-                        size: 20,
-                        color: fc.willFinishEarly
-                            ? MadarColors.warning
-                            : MadarColors.success,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'الراوتر مش بيطلع استهلاك الباقة الشهري، فمش هنعرض رقم متألف. العدّاد اللي فوق من آخر مرة الراوتر اشتغل فيها.',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(height: 1.45),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-
-        const SizedBox(height: 12),
-
-        // Live Speed Chart Card
-        if (!controller.hasSpeedReading && controller.realLineStats != null)
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'سرعة الخط من الراوتر',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _SpeedStatBox(
-                          label: 'تحميل الخط',
-                          value: controller.realLineStats!.syncDownMbps
-                              .toStringAsFixed(1),
-                          color: scheme.primary,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _SpeedStatBox(
-                          label: 'رفع الخط',
-                          value: controller.realLineStats!.syncUpMbps
-                              .toStringAsFixed(1),
-                          color: scheme.secondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    '${controller.devices.length} جهاز متصل دلوقتي حسب الراوتر. السرعة اللحظية هتظهر بعد تحديث تاني لو الراوتر بيطلع عدّادات.',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
-              ),
-            ),
-          )
-        else if (!controller.hasSpeedReading)
-          const _NoReading(title: 'السرعة اللحظية', icon: Icons.speed_rounded)
-        else
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Text(
-                      'السرعة اللحظية',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 15,
-                      ),
-                    ),
-                    const Spacer(),
-                    Text(
-                      '${controller.activeDevices.length} أجهزة نشطة',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurface.withValues(alpha: 0.65),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _SpeedStatBox(
-                        label: 'التحميل الآن',
-                        value: controller.currentDownMbps.toStringAsFixed(1),
-                        color: scheme.primary,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _SpeedStatBox(
-                        label: 'الرفع الآن',
-                        value: controller.currentUpMbps.toStringAsFixed(1),
-                        color: scheme.secondary,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                LiveSpeedChart(
-                  download: controller.downHistory,
-                  upload: controller.upHistory,
-                ),
-              ],
-            ),
-          ),
-        ),
-
-        const SizedBox(height: 12),
-
-        // Quick Actions Grid
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          crossAxisSpacing: 10,
-          mainAxisSpacing: 10,
-          childAspectRatio: 1.65,
-          children: [
-            _QuickActionCard(
-              title: 'واي فاي الضيوف',
-              subtitle: controller.wifi.guestEnabled
-                  ? 'شغالة: ${controller.wifi.guestSsid}'
-                  : 'مقفولة على الراوتر',
-              icon: Icons.people_outline_rounded,
-              active: false,
-              accent: MadarColors.success,
-              onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('لسه ما اتنفذش: محتاج دعم الراوتر بتاعك'),
-                ),
-              ),
-            ),
-            _QuickActionCard(
-              title: 'التوفير الليلي',
-              subtitle: 'لسه مش متوصل بالراوتر',
-              icon: Icons.bedtime_outlined,
-              active: false,
-              accent: MadarColors.warning,
-              onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('لسه ما اتنفذش: محتاج دعم الراوتر بتاعك'),
-                ),
-              ),
-            ),
-            _QuickActionCard(
-              title: 'دكتور الخط',
-              subtitle: controller.hasLineReading
-                  ? '${line.score}/100 • ${line.grade}'
-                  : 'لسه مفيش قراءة',
-              icon: Icons.monitor_heart_outlined,
-              active: false,
-              accent: !controller.hasLineReading
-                  ? scheme.secondary
-                  : line.severity == EventSeverity.error
-                  ? MadarColors.error
-                  : MadarColors.success,
-              onTap: () => onNavigate(3, networkSubTab: 2),
-            ),
-            _QuickActionCard(
-              title: 'مشاركة QR',
-              subtitle: 'دخول فوري بدون باسورد',
-              icon: Icons.qr_code_2_rounded,
-              active: false,
-              accent: scheme.secondary,
-              onTap: () => _showQrSheet(context),
-            ),
-          ],
-        ),
-
-        const SizedBox(height: 12),
-
-        // Recent Events
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'آخر الأحداث',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-                ),
-                const SizedBox(height: 10),
-                if (controller.events.isEmpty) const Text('—'),
-                for (final ev in controller.events.take(4))
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          margin: const EdgeInsets.only(top: 5),
-                          width: 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: switch (ev.severity) {
-                              EventSeverity.error => MadarColors.error,
-                              EventSeverity.warning => MadarColors.warning,
-                              EventSeverity.success => MadarColors.success,
-                              EventSeverity.info => scheme.secondary,
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                ev.message,
-                                style: const TextStyle(fontSize: 13),
-                              ),
-                              Text(
-                                ev.timestamp,
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(
-                                      color: scheme.onSurface.withValues(
-                                        alpha: 0.55,
-                                      ),
-                                    ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
+  Widget _status(BuildContext context) {
+    final failed = controller.loginFailed;
+    final at = controller.lastReadAt;
+    final color = failed ? MadarColors.error : MadarColors.success;
+    return Row(
+      children: [
+        Icon(Icons.circle, size: 9, color: color),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            controller.isRefreshing
+                ? 'جاري القراءة من الراوتر...'
+                : failed
+                    ? (controller.routerError ?? 'تعذر قراءة الراوتر')
+                    : at != null
+                        ? 'آخر قراءة ${at.hour}:${at.minute.toString().padLeft(2, '0')} • ${controller.activeDevices.length} جهاز متصل'
+                        : 'لسه ما قريناش من الراوتر، دوس تحديث فوق',
+            style: TextStyle(fontSize: 12.5, color: _muted(context)),
           ),
         ),
       ],
+    );
+  }
+
+  Color _muted(BuildContext context) =>
+      Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.65);
+
+  static String _gb(double v) => v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
+
+  Widget _usage(BuildContext context, MadarLayout layout) {
+    final p = controller.palette;
+    final plan = controller.bundleGB;
+    final used = controller.bundleUsedGB;
+    final left = (plan - used).clamp(0, plan);
+    final fraction = plan > 0 ? used / plan : 0.0;
+    final color = fraction >= 0.9
+        ? MadarColors.error
+        : fraction >= 0.75
+            ? MadarColors.warning
+            : p.primary;
+
+    Widget number(String big, String small) => Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(big,
+                textDirection: TextDirection.ltr,
+                style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, height: 1.1)),
+            Text(small, style: TextStyle(fontSize: 11.5, color: _muted(context))),
+          ],
+        );
+    ThemeGauge gauge(double size) => ThemeGauge(
+          layout: layout,
+          fraction: fraction,
+          color: color,
+          track: p.cardAlt,
+          size: size,
+          child: plan <= 0
+              ? number(_gb(used), 'جيجا اتحسبت')
+              : layout == MadarLayout.obsidian
+                  ? number(_gb(left.toDouble()), 'جيجا متبقية')
+                  : number('${_gb(used)} / ${_gb(plan)}', 'جيجابايت'),
+        );
+    final title = const Text('استهلاك الباقة الشهرية',
+        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15));
+    final info = Text(
+      plan <= 0
+          ? 'دوس هنا واكتب سعة باقتك'
+          : 'المتبقي ${_gb(left.toDouble())} جيجا • بتتجدد يوم ${controller.renewDay}',
+      style: TextStyle(fontSize: 12, color: plan <= 0 ? p.primary : _muted(context)),
+    );
+
+    final body = switch (layout) {
+      MadarLayout.sapphire || MadarLayout.arctic => Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [title, const SizedBox(height: 8), info],
+              ),
+            ),
+            const SizedBox(width: 10),
+            gauge(layout == MadarLayout.arctic ? 170 : 140),
+          ],
+        ),
+      MadarLayout.sand => Column(
+          children: [title, const SizedBox(height: 10), gauge(210), const SizedBox(height: 8), info],
+        ),
+      MadarLayout.obsidian => Center(
+          child: Column(children: [gauge(180), const SizedBox(height: 10), title, info]),
+        ),
+      MadarLayout.lime => Column(
+          children: [
+            Align(alignment: AlignmentDirectional.centerStart, child: title),
+            const SizedBox(height: 10),
+            gauge(170),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                for (var i = 0; i < 20; i++)
+                  Expanded(
+                    child: Container(
+                      height: 7,
+                      margin: const EdgeInsets.symmetric(horizontal: 1),
+                      color: i < (fraction * 20).round() ? color : p.cardAlt,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            info,
+          ],
+        ),
+    };
+
+    return Card(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(p.cardRadius),
+        onTap: () => _editBundle(context),
+        child: Padding(padding: const EdgeInsets.all(18), child: body),
+      ),
+    );
+  }
+
+  Widget _speed(BuildContext context, MadarLayout layout) {
+    final p = controller.palette;
+    final has = controller.hasSpeedReading;
+    final down = has ? controller.currentDownMbps.toStringAsFixed(1) : '—';
+    final up = has ? controller.currentUpMbps.toStringAsFixed(1) : '—';
+    const title = Text('السرعة المستخدمة دلوقتي',
+        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5));
+    Widget value(String arrow, String v, Color color, double size) => Row(
+          mainAxisSize: MainAxisSize.min,
+          textDirection: TextDirection.ltr,
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Text('$arrow ', style: TextStyle(color: color, fontSize: 14)),
+            Text(v, style: TextStyle(fontSize: size, fontWeight: FontWeight.w800)),
+            Text(' Mbps', style: TextStyle(fontSize: 11.5, color: _muted(context))),
+          ],
+        );
+    final chart = ThemeSpeedChart(
+      layout: layout,
+      download: controller.downHistory,
+      upload: controller.upHistory,
+      color: p.primary,
+      second: p.secondary,
+      grid: p.border,
+    );
+    Widget box(String label, String arrow, String v, Color color) => Expanded(
+          child: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: p.cardAlt,
+              borderRadius: BorderRadius.circular(p.cardRadius / 2),
+            ),
+            child: Column(
+              children: [
+                Text(label, style: TextStyle(fontSize: 12, color: color)),
+                value(arrow, v, color, 22),
+              ],
+            ),
+          ),
+        );
+
+    final head = switch (layout) {
+      MadarLayout.lime => [
+          title,
+          const SizedBox(height: 10),
+          Row(children: [
+            box('تحميل', '↓', down, p.primary),
+            const SizedBox(width: 8),
+            box('رفع', '↑', up, p.secondary),
+          ]),
+        ],
+      MadarLayout.obsidian => [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [title, value('↑', up, p.secondary, 15)],
+          ),
+          value('↓', down, p.primary, 34),
+        ],
+      MadarLayout.sand => [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [title, value('↓', down, p.primary, 15)],
+          ),
+          value('↑', up, p.secondary, 13),
+        ],
+      _ => [
+          title,
+          const SizedBox(height: 6),
+          Wrap(spacing: 18, children: [
+            value('↓', down, p.primary, layout == MadarLayout.arctic ? 26 : 20),
+            value('↑', up, p.secondary, 18),
+          ]),
+        ],
+    };
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ...head,
+            const SizedBox(height: 10),
+            if (controller.downHistory.length < 2)
+              Text('بنقيس... الرسم هيظهر بعد كام ثانية',
+                  style: TextStyle(fontSize: 12, color: _muted(context)))
+            else
+              chart,
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _actions(BuildContext context, MadarLayout layout) {
+    final p = controller.palette;
+    final line = controller.lineDiagnosis;
+    final items = [
+      (
+        Icons.devices_rounded,
+        'الأجهزة المتصلة',
+        '${controller.activeDevices.length} جهاز',
+        () => onNavigate(2),
+      ),
+      (
+        Icons.monitor_heart_outlined,
+        'دكتور الخط',
+        controller.hasLineReading ? '${line.score}/100 • ${line.grade}' : 'لسه مفيش قراءة',
+        () => onNavigate(3, networkSubTab: 2),
+      ),
+      (Icons.qr_code_2_rounded, 'مشاركة QR', 'للضيوف', () => _showQrSheet(context)),
+      (Icons.data_usage_rounded, 'الباقة', 'السعة والتجديد', () => _editBundle(context)),
+    ];
+
+    if (layout == MadarLayout.sand) {
+      return Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final i in items)
+            ActionChip(
+              avatar: Icon(i.$1, size: 18, color: p.primary),
+              label: Text(i.$2),
+              shape: const StadiumBorder(),
+              onPressed: i.$4,
+            ),
+        ],
+      );
+    }
+    return GridView.count(
+      crossAxisCount: 2,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      crossAxisSpacing: 10,
+      mainAxisSpacing: 10,
+      childAspectRatio: layout == MadarLayout.arctic ? 2.8 : 2.2,
+      children: [
+        for (final i in items)
+          Card(
+            margin: EdgeInsets.zero,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(p.cardRadius),
+              onTap: i.$4,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Row(
+                  children: [
+                    Icon(i.$1, color: p.primary),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(i.$2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                          if (layout != MadarLayout.arctic)
+                            Text(i.$3,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 11, color: _muted(context))),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _alert(BuildContext context, NetworkDevice d) {
+    return Card(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(controller.palette.cardRadius),
+        side: const BorderSide(color: MadarColors.warning),
+      ),
+      child: ListTile(
+        leading: const Icon(Icons.warning_amber_rounded, color: MadarColors.warning),
+        title: const Text('جهاز غريب متصل',
+            style: TextStyle(fontWeight: FontWeight.w700, color: MadarColors.warning)),
+        subtitle: Text(d.name, overflow: TextOverflow.ellipsis),
+        trailing: TextButton(
+          onPressed: () => onNavigate(2),
+          child: const Text('تفاصيل'),
+        ),
+      ),
+    );
+  }
+
+  Widget _devices(BuildContext context, MadarLayout layout) {
+    final p = controller.palette;
+    final list = controller.activeDevices;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Text('أجهزة البيت',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                const Spacer(),
+                TextButton(onPressed: () => onNavigate(2), child: const Text('عرض الكل')),
+              ],
+            ),
+            if (list.isEmpty)
+              const Padding(padding: EdgeInsets.only(bottom: 10), child: Text('—')),
+            for (final d in list.take(5))
+              ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: CircleAvatar(
+                  backgroundColor: p.cardAlt,
+                  foregroundColor: p.primary,
+                  child: const Icon(Icons.smartphone_rounded, size: 18),
+                ),
+                title: Text(d.name, overflow: TextOverflow.ellipsis),
+                subtitle: Text(d.ip.isEmpty ? d.mac : d.ip),
+                trailing: d.signal > 0 ? Text('${d.signal}%') : null,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _editBundle(BuildContext context) {
+    String text(double v) => v <= 0 ? '' : _gb(v);
+    final plan = TextEditingController(text: text(controller.bundleGB));
+    final used = TextEditingController(text: text(controller.bundleUsedGB));
+    final day = TextEditingController(text: '${controller.renewDay}');
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('باقة الإنترنت'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: plan,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'سعة الباقة (جيجا)'),
+              ),
+              TextField(
+                controller: used,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'المستهلك لحد دلوقتي (جيجا)',
+                  helperText: 'هاته من تطبيق My WE، ومدار يكمل العد',
+                  helperMaxLines: 2,
+                ),
+              ),
+              TextField(
+                controller: day,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'يوم التجديد في الشهر'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(
+            onPressed: () {
+              controller.setBundle(
+                double.tryParse(plan.text.trim()) ?? 0,
+                double.tryParse(used.text.trim()) ?? 0,
+                int.tryParse(day.text.trim()) ?? 1,
+              );
+              Navigator.pop(ctx);
+            },
+            child: const Text('حفظ'),
+          ),
+        ],
+      ),
     );
   }
 
@@ -557,172 +537,6 @@ class DashboardScreen extends StatelessWidget {
                   onPressed: () => Navigator.pop(ctx),
                   child: const Text('تم'),
                 ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _NoReading extends StatelessWidget {
-  const _NoReading({required this.title, required this.icon});
-
-  final String title;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final muted = scheme.onSurface.withValues(alpha: 0.6);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Row(
-          children: [
-            Icon(icon, size: 32, color: muted),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 4),
-                  Text('لسه مفيش قراءة من الراوتر', style: TextStyle(color: muted)),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SpeedStatBox extends StatelessWidget {
-  const _SpeedStatBox({
-    required this.label,
-    required this.value,
-    required this.color,
-  });
-
-  final String label;
-  final String value;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: Theme.of(context).textTheme.bodySmall
-                ?.copyWith(color: scheme.onSurface.withValues(alpha: 0.65)),
-          ),
-          const SizedBox(height: 2),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text(
-                value,
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  color: color,
-                ),
-              ),
-              const SizedBox(width: 4),
-              Text('Mbps', style: Theme.of(context).textTheme.bodySmall),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _QuickActionCard extends StatelessWidget {
-  const _QuickActionCard({
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-    required this.active,
-    required this.accent,
-    required this.onTap,
-  });
-
-  final String title;
-  final String subtitle;
-  final IconData icon;
-  final bool active;
-  final Color accent;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Card(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: active ? accent : scheme.outline),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  Icon(icon, size: 20, color: accent),
-                  const Spacer(),
-                  if (active)
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: accent,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                ],
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 13.5,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurface.withValues(alpha: 0.65),
-                      fontSize: 11.5,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
               ),
             ],
           ),

@@ -691,6 +691,43 @@ class MadarController extends ChangeNotifier {
   /// Names the user gave to devices, by MAC. A named device is not a stranger.
   Map<String, String> customNames = {};
 
+  // ---- monthly bundle, counted from the router's own traffic counter
+
+  double bundleGB = 0;
+  double bundleUsedGB = 0;
+  int renewDay = 1;
+  String _cycle = '';
+  int? _lastTotalBytes;
+
+  /// The month the current bundle started in, given the renewal day.
+  String _cycleOf(DateTime now) {
+    final start = now.day >= renewDay
+        ? DateTime(now.year, now.month)
+        : DateTime(now.year, now.month - 1);
+    return '${start.year}-${start.month}';
+  }
+
+  void setBundle(double plan, double used, int day) {
+    bundleGB = plan < 0 ? 0 : plan;
+    bundleUsedGB = used < 0 ? 0 : used;
+    renewDay = day.clamp(1, 28).toInt();
+    _cycle = _cycleOf(DateTime.now());
+    _saveToDisk();
+    notifyListeners();
+  }
+
+  void _countUsage(int total) {
+    final cycle = _cycleOf(DateTime.now());
+    if (_cycle != cycle) {
+      if (_cycle.isNotEmpty) bundleUsedGB = 0;
+      _cycle = cycle;
+    }
+    final last = _lastTotalBytes;
+    // A smaller counter means the router restarted and started from zero.
+    if (last != null) bundleUsedGB += (total >= last ? total - last : total) / 1e9;
+    _lastTotalBytes = total;
+  }
+
   // ---- live speed
 
   Timer? _monitor;
@@ -736,6 +773,7 @@ class MadarController extends ChangeNotifier {
 
   void _applyCounters(int down, int up) {
     wanUsedGB = (down + up) / 1e9;
+    _countUsage(down + up);
     hasUsageReading = true;
     final now = DateTime.now();
     final last = _lastCounterAt;
@@ -1144,6 +1182,11 @@ class MadarController extends ChangeNotifier {
   Future<void> resetAll() async {
     await _stopMonitor();
     customNames = {};
+    bundleGB = 0;
+    bundleUsedGB = 0;
+    renewDay = 1;
+    _cycle = '';
+    _lastTotalBytes = null;
     _seedDefaults();
     _clearData();
     routerHost = '192.168.1.1';
@@ -1178,6 +1221,11 @@ class MadarController extends ChangeNotifier {
     'routerHost': routerHost,
     'routerModel': routerModel,
     'customNames': customNames,
+    'bundleGB': bundleGB,
+    'bundleUsedGB': bundleUsedGB,
+    'renewDay': renewDay,
+    'cycle': _cycle,
+    'lastTotalBytes': _lastTotalBytes,
     'planGB': planGB,
     'usedGB': usedGB,
     'nightSaver': nightSaver,
@@ -1226,6 +1274,11 @@ class MadarController extends ChangeNotifier {
       routerHost = (map['routerHost'] as String?) ?? '192.168.1.1';
       routerModel = (map['routerModel'] as String?) ?? 'WE DG8045';
       customNames = Map<String, String>.from((map['customNames'] as Map?) ?? {});
+      bundleGB = (map['bundleGB'] as num?)?.toDouble() ?? 0;
+      bundleUsedGB = (map['bundleUsedGB'] as num?)?.toDouble() ?? 0;
+      renewDay = (map['renewDay'] as num?)?.toInt() ?? 1;
+      _cycle = (map['cycle'] as String?) ?? '';
+      _lastTotalBytes = (map['lastTotalBytes'] as num?)?.toInt();
       planGB = (map['planGB'] as num?)?.toDouble() ?? 200;
       usedGB = (map['usedGB'] as num?)?.toDouble() ?? 128.4;
       nightSaver = (map['nightSaver'] as bool?) ?? false;

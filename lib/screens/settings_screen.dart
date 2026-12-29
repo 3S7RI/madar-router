@@ -4,8 +4,9 @@ import '../state/madar_controller.dart';
 import '../core/app_strings.dart';
 import '../theme/madar_themes.dart';
 import '../widgets/madar_logo.dart';
+import '../widgets/theme_layouts.dart';
 
-/// Settings page: appearance (10 themes), general, router and data.
+/// Settings page: link to the themes page, general, router and data.
 /// The app icon and the name «مدَار» stay fixed in every theme.
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, required this.controller});
@@ -42,27 +43,17 @@ class SettingsScreen extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 22),
-        _sectionTitle(context, s.appearance),
-        const SizedBox(height: 10),
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: MadarPalettes.all.length,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            mainAxisSpacing: 12,
-            crossAxisSpacing: 12,
-            childAspectRatio: 0.92,
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.palette_outlined),
+            title: const Text('الثيمات'),
+            subtitle: Text(c.palette.name),
+            trailing: const Icon(Icons.chevron_left_rounded),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(builder: (_) => ThemesScreen(controller: c)),
+            ),
           ),
-          itemBuilder: (context, i) {
-            final p = MadarPalettes.all[i];
-            final selected = c.themeId == p.id;
-            return _ThemePreviewCard(
-              palette: p,
-              selected: selected,
-              onTap: () => c.setTheme(p.id),
-            );
-          },
         ),
         const SizedBox(height: 22),
         _sectionTitle(context, s.general),
@@ -232,12 +223,42 @@ class SettingsScreen extends StatelessWidget {
   }
 }
 
-class _ThemePreviewCard extends StatelessWidget {
-  const _ThemePreviewCard({
-    required this.palette,
-    required this.selected,
-    required this.onTap,
-  });
+/// Each card is a miniature of the design it applies.
+class ThemesScreen extends StatelessWidget {
+  const ThemesScreen({super.key, required this.controller});
+  final MadarController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) => ThemedBackground(
+        palette: controller.palette,
+        child: Scaffold(
+          appBar: AppBar(title: const Text('الثيمات')),
+          body: GridView.count(
+            crossAxisCount: 3,
+            padding: const EdgeInsets.all(12),
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            childAspectRatio: 0.72,
+            children: [
+              for (final p in MadarPalettes.all)
+                _ThemeCard(
+                  palette: p,
+                  selected: controller.themeId == p.id,
+                  onTap: () => controller.setTheme(p.id),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ThemeCard extends StatelessWidget {
+  const _ThemeCard({required this.palette, required this.selected, required this.onTap});
 
   final MadarPalette palette;
   final bool selected;
@@ -246,114 +267,52 @@ class _ThemePreviewCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = palette;
+    final radius = BorderRadius.circular(p.cardRadius / 2);
+    Widget block(double height) => Container(
+          height: height,
+          decoration: BoxDecoration(
+            color: p.card,
+            borderRadius: BorderRadius.circular(p.cardRadius / 4),
+            border: Border.all(color: p.border),
+          ),
+        );
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(p.cardRadius),
+      borderRadius: radius,
       child: Container(
-        padding: const EdgeInsets.all(10),
+        padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
           color: p.background,
-          borderRadius: BorderRadius.circular(p.cardRadius),
-          border: Border.all(
-            color: selected ? p.primary : p.border,
-            width: selected ? 2.4 : 1,
-          ),
+          borderRadius: radius,
+          border: Border.all(color: selected ? p.primary : p.border, width: selected ? 3 : 1),
         ),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                Icon(Icons.home_rounded, color: p.primary, size: 18),
-                const SizedBox(width: 6),
-                Text(
-                  'مدَار',
-                  style: TextStyle(
-                    color: p.onSurface,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 13,
-                  ),
+            Expanded(
+              child: FittedBox(
+                child: ThemeGauge(
+                  layout: layoutOf(p.id),
+                  fraction: 0.65,
+                  color: p.primary,
+                  track: p.cardAlt,
+                  size: 80,
                 ),
-                const Spacer(),
-                if (selected)
-                  Container(
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      color: p.primary,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.check_rounded,
-                      color: Colors.white,
-                      size: 14,
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: p.card,
-                borderRadius: BorderRadius.circular(p.cardRadius),
-                border: Border.all(color: p.border, width: p.borderWidth),
-              ),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 44,
-                    height: 44,
-                    child: CircularProgressIndicator(
-                      value: 0.68,
-                      strokeWidth: p.gaugeWidth / 2,
-                      color: p.primary,
-                      backgroundColor: p.cardAlt,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '142 جيجا',
-                          style: TextStyle(
-                            color: p.onSurface,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 13,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        LinearProgressIndicator(
-                          value: 0.72,
-                          minHeight: 5,
-                          borderRadius: BorderRadius.circular(4),
-                          color: p.primary,
-                          backgroundColor: p.cardAlt,
-                        ),
-                        const SizedBox(height: 5),
-                        LinearProgressIndicator(
-                          value: 0.45,
-                          minHeight: 5,
-                          borderRadius: BorderRadius.circular(4),
-                          color: p.secondary,
-                          backgroundColor: p.cardAlt,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
               ),
             ),
-            const Spacer(),
+            const SizedBox(height: 6),
+            block(14),
+            const SizedBox(height: 4),
+            Row(children: [
+              Expanded(child: block(12)),
+              const SizedBox(width: 4),
+              Expanded(child: block(12)),
+            ]),
+            const SizedBox(height: 6),
             Text(
-              '${p.name} • ${p.shapeName}',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: p.onSurface,
-                fontWeight: FontWeight.w700,
-                fontSize: 13.5,
-              ),
+              p.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: p.onSurface, fontSize: 11, fontWeight: FontWeight.w700),
             ),
           ],
         ),

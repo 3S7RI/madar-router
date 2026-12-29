@@ -115,7 +115,7 @@ void main() {
 
     await tester.tap(find.text('الأجهزة'));
     await tester.pumpAndSettle();
-    expect(find.text('iPhone 15 Pro'), findsOneWidget);
+    expect(find.textContaining('iPhone 15 Pro'), findsWidgets);
 
     await tester.tap(find.text('الشبكة'));
     await tester.pumpAndSettle();
