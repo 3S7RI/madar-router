@@ -82,6 +82,8 @@ class HuaweiOntDriver extends RouterDriver {
   /// Signs in once. A refused password is never retried, so the router
   /// does not lock because of the app.
   Future<String?> _login() async {
+    // An empty password still counts as a failed try on the router.
+    if (config.password.isEmpty) return 'اكتب باسورد صفحة الراوتر الأول.';
     String? token;
     for (final scheme in const ['http', 'https']) {
       _scheme = scheme;

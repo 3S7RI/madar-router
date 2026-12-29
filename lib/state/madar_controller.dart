@@ -883,6 +883,8 @@ class MadarController extends ChangeNotifier {
       routerHost = host.trim().isEmpty ? '192.168.1.1' : host.trim();
       routerUsername = username;
       routerPassword = password;
+      // Drop any older password, or refreshing would keep using it.
+      adminPassword = '';
       routerModel =
           result.detectedModel ?? DriverRegistry.metaById(newDriverId).vendor;
       _log(result.message, EventSeverity.success);
