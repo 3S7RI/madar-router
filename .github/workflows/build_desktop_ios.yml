@@ -1,0 +1,50 @@
+name: Build Windows and iPhone
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+      - name: Create Windows project files
+        run: flutter create --platforms=windows --org com.madar --project-name madar_app .
+      - name: Build
+        run: flutter build windows --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: madar-windows
+          path: build/windows/x64/runner/Release/
+
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+      - name: Create iOS project files
+        run: flutter create --platforms=ios --org com.madar --project-name madar_app .
+      - name: Allow access to the router on the local network
+        run: |
+          P=ios/Runner/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :NSLocalNetworkUsageDescription string مدار محتاج يوصل للراوتر على شبكة البيت" $P
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" $P
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" $P
+      - name: Build without signing
+        run: flutter build ios --release --no-codesign
+      - name: Package IPA
+        run: |
+          mkdir Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qr madar-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: madar-iphone
+          path: madar-unsigned.ipa
