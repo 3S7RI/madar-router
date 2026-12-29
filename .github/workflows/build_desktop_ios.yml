@@ -15,6 +15,11 @@ jobs:
           channel: 'stable'
       - name: Create Windows project files
         run: flutter create --platforms=windows --org com.madar --project-name madar_app .
+      - name: Phone-sized window with a proper title
+        shell: bash
+        run: |
+          f=windows/runner/main.cpp
+          sed -i 's/Win32Window::Size size(1280, 720)/Win32Window::Size size(480, 700)/; s/L"madar_app"/L"Madar"/' $f
       - name: Build
         run: flutter build windows --release
       - uses: actions/upload-artifact@v4
