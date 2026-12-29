@@ -72,6 +72,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
               ),
+              const SizedBox(height: 8),
+              Text(
+                s.t(
+                  'اتصل بواي فاي البيت، ومدار هيعرف نوع الراوتر لوحده',
+                  'Join your home Wi-Fi and Madar will detect the router',
+                ),
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
               const SizedBox(height: 28),
               TextField(
                 controller: _ssid,
@@ -79,6 +88,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 textInputAction: TextInputAction.next,
                 decoration: InputDecoration(
                   labelText: s.t('اسم الشبكة', 'Network name'),
+                  helperText: s.t(
+                    'على ضهر الراوتر جنب SSID',
+                    'Next to SSID on the router label',
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
                   prefixIcon: const Icon(Icons.wifi_rounded),
                 ),
               ),
@@ -93,8 +109,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 decoration: InputDecoration(
                   labelText: s.t('باسورد الراوتر', 'Router password'),
                   helperText: s.t(
-                    'باسورد صفحة إعدادات الراوتر، غالباً مكتوب على ضهره',
-                    'Admin password, usually printed on the router',
+                    'اللي جنب Password على ضهر الراوتر، مش WLAN Key',
+                    'The one next to Password, not WLAN Key',
+                  ),
+                  helperMaxLines: 2,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
                   ),
                   prefixIcon: const Icon(Icons.lock_outline_rounded),
                   suffixIcon: IconButton(
@@ -117,6 +137,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ],
               const SizedBox(height: 24),
               FilledButton(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
                 onPressed: _busy ? null : () => _submit(),
                 child: _busy
                     ? const SizedBox(
