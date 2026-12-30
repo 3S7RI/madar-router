@@ -4,44 +4,58 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/updater.dart';
 
-/// A strip that appears when a newer build is published.
+/// A strip that appears when a newer build is published: the version, a
+/// download button, and a way to wave it away.
 class UpdateBanner extends StatefulWidget {
-  const UpdateBanner({super.key});
+  const UpdateBanner({super.key, this.checkOnStart = true});
+  final bool checkOnStart;
+
   @override
   State<UpdateBanner> createState() => _UpdateBannerState();
 }
 
 class _UpdateBannerState extends State<UpdateBanner> {
-  bool _show = false;
+  MadarUpdate? _update;
   double? _progress;
   String? _error;
 
   @override
   void initState() {
     super.initState();
-    Updater.available().then((yes) {
-      if (yes && mounted) setState(() => _show = true);
-    });
+    if (widget.checkOnStart) {
+      Updater.check().then((u) {
+        if (u != null && mounted) setState(() => _update = u);
+      });
+    }
   }
 
-  Future<void> _update() async {
+  Future<void> _download() async {
+    final u = _update;
+    if (u == null) return;
     setState(() {
       _progress = 0;
       _error = null;
     });
-    try {
-      await Updater.install((p) {
-        if (mounted) setState(() => _progress = p);
-      });
-    } catch (e) {
-      _error = '$e'.replaceFirst('Exception: ', '');
-    }
-    if (mounted) setState(() => _progress = null);
+    final problem = await Updater.install(u, (p) {
+      if (mounted) setState(() => _progress = p);
+    });
+    if (!mounted) return;
+    setState(() {
+      _progress = null;
+      _error = problem;
+    });
+  }
+
+  Future<void> _dismiss() async {
+    final u = _update;
+    if (u != null) await Updater.skip(u.code);
+    if (mounted) setState(() => _update = null);
   }
 
   @override
   Widget build(BuildContext context) {
-    if (!_show) return const SizedBox.shrink();
+    final u = _update;
+    if (u == null) return const SizedBox.shrink();
     final p = _progress;
     final scheme = Theme.of(context).colorScheme;
     return Padding(
@@ -51,11 +65,11 @@ class _UpdateBannerState extends State<UpdateBanner> {
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
           child: Container(
-            padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+            padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
             decoration: BoxDecoration(
-              color: scheme.primary.withValues(alpha: 0.14),
+              color: scheme.primary.withValues(alpha: 0.16),
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: scheme.primary.withValues(alpha: 0.28)),
+              border: Border.all(color: scheme.primary.withValues(alpha: 0.30)),
             ),
             child: Row(
               children: [
@@ -72,30 +86,52 @@ class _UpdateBannerState extends State<UpdateBanner> {
                             : 'بنحمّل التحديث... ${(p * 100).round()}%',
                         style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
                       ),
+                      const SizedBox(height: 2),
+                      Text(
+                        p == null
+                            ? (_error ?? 'إصدار ${u.code} جاهز للتنزيل')
+                            : 'مدار هيفتح المثبّت لما يخلص',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          height: 1.35,
+                          color: _error != null && p == null
+                              ? scheme.error
+                              : scheme.onSurface.withValues(alpha: 0.75),
+                        ),
+                      ),
                       if (p != null) ...[
                         const SizedBox(height: 8),
                         ClipRRect(
                           borderRadius: BorderRadius.circular(6),
-                          child: LinearProgressIndicator(value: p == 0 ? null : p, minHeight: 4),
+                          child: LinearProgressIndicator(
+                            value: p == 0 ? null : p,
+                            minHeight: 4,
+                          ),
                         ),
-                      ] else if (_error != null) ...[
-                        const SizedBox(height: 4),
-                        Text(_error!, style: const TextStyle(fontSize: 11.5)),
                       ],
                     ],
                   ),
                 ),
                 if (p == null) ...[
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
                   FilledButton(
                     style: FilledButton.styleFrom(
                       visualDensity: VisualDensity.compact,
-                      minimumSize: const Size(64, 34),
+                      minimumSize: const Size(70, 34),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
                     ),
-                    onPressed: _update,
-                    child: const Text('حدّث'),
+                    onPressed: _download,
+                    child: const Text('تحديث', style: TextStyle(fontSize: 12.5)),
                   ),
                 ],
+                IconButton(
+                  tooltip: 'بعدين',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: _dismiss,
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                ),
               ],
             ),
           ),

@@ -5,16 +5,32 @@ import '../core/app_strings.dart';
 import '../theme/madar_styles.dart';
 import '../widgets/glass.dart';
 import '../widgets/madar_lockup.dart';
+import '../services/updater.dart';
 
 /// Settings page: link to the themes page, general, router and data.
 /// The app icon and the name «مدَار» stay fixed in every theme.
-class SettingsScreen extends StatelessWidget {
+class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, required this.controller});
   final MadarController controller;
 
   @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  String _version = '';
+
+  @override
+  void initState() {
+    super.initState();
+    Updater.currentVersion().then((v) {
+      if (mounted) setState(() => _version = v);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final c = controller;
+    final c = widget.controller;
     final scheme = Theme.of(context).colorScheme;
     final s = S(c.language);
     return ListView(
@@ -138,6 +154,8 @@ class SettingsScreen extends StatelessWidget {
                 },
               ),
               const Divider(height: 1),
+              _UpdateTile(),
+              const Divider(height: 1),
               ListTile(
                 leading: Icon(
                   Icons.delete_outline_rounded,
@@ -155,7 +173,9 @@ class SettingsScreen extends StatelessWidget {
         const SizedBox(height: 24),
         Center(
           child: Text(
-            'مدَار • الإصدار 1.0.0',
+            _version.isEmpty
+                ? 'مدَار'
+                : 'مدَار • الإصدار $_version',
             style: TextStyle(
               color: scheme.onSurface.withValues(alpha: 0.55),
               fontSize: 12,
@@ -213,7 +233,7 @@ class SettingsScreen extends StatelessWidget {
           ),
           FilledButton(
             onPressed: () async {
-              await controller.resetAll();
+              await widget.controller.resetAll();
               if (ctx.mounted) Navigator.pop(ctx);
             },
             child: const Text('إعادة تعيين'),
@@ -352,4 +372,52 @@ class _StyleCard extends StatelessWidget {
       ),
     );
   }
+}
+
+
+/// "Check for updates" in Settings: a manual pull for the same release the
+/// banner watches.
+class _UpdateTile extends StatefulWidget {
+  const _UpdateTile();
+
+  @override
+  State<_UpdateTile> createState() => _UpdateTileState();
+}
+
+class _UpdateTileState extends State<_UpdateTile> {
+  bool _busy = false;
+
+  Future<void> _check() async {
+    setState(() => _busy = true);
+    final u = await Updater.check(force: true);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    final messenger = ScaffoldMessenger.of(context);
+    if (u == null) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('انت على آخر إصدار.')),
+      );
+      return;
+    }
+    final problem = await Updater.install(u, (_) {});
+    if (!mounted) return;
+    messenger.showSnackBar(
+      SnackBar(content: Text(problem ?? 'نزّلنا الإصدار ${u.code}، كمّل التثبيت من الشاشة.')),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+        leading: const Icon(Icons.system_update_alt_rounded),
+        title: const Text('تحديث التطبيق'),
+        subtitle: const Text('بيدور على أحدث إصدار وينزّله'),
+        trailing: _busy
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.chevron_left_rounded),
+        onTap: _busy ? null : _check,
+      );
 }

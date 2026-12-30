@@ -34,8 +34,14 @@ jobs:
             -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Madar"
       - name: Build APK
         run: |
+          # The commit time is the version code: it only ever goes up, and the
+          # in-app updater compares it against the number in the release notes.
           BUILD=$(git log -1 --format=%ct)
-          flutter build apk --release --dart-define=BUILD=$BUILD
+          NAME=$(date -u -d "@$BUILD" +%Y.%m.%d)
+          flutter build apk --release \
+            --build-name="$NAME" \
+            --build-number=$BUILD \
+            --dart-define=BUILD=$BUILD
           echo $BUILD > build/app/outputs/flutter-apk/build.txt
       - name: Upload APK
         uses: actions/upload-artifact@v4
