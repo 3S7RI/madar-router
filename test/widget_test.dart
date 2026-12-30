@@ -7,7 +7,7 @@ import 'package:madar_app/main.dart';
 import 'package:madar_app/models/network_models.dart';
 import 'package:madar_app/state/madar_controller.dart';
 import 'package:madar_app/widgets/glass.dart';
-import 'package:madar_app/widgets/madar_lockup.dart';
+import 'package:madar_app/widgets/madar_logo.dart';
 
 void main() {
   group('QuotaEngine', () {
@@ -115,8 +115,8 @@ void main() {
     await tester.pumpWidget(MadarApp(controller: controller, skipIntro: true));
     await tester.pumpAndSettle();
 
-    // The brand is the lockup widget now, not a plain text run.
-    expect(find.byType(MadarLockup), findsWidgets);
+    expect(find.text('مدَار'), findsOneWidget);
+    expect(find.byType(MadarLogo), findsWidgets);
     expect(find.text('السرعة الآن'), findsOneWidget);
     expect(find.textContaining('مستخدم'), findsWidgets);
 

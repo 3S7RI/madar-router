@@ -4,7 +4,7 @@ import '../state/madar_controller.dart';
 import '../core/app_strings.dart';
 import '../theme/madar_styles.dart';
 import '../widgets/glass.dart';
-import '../widgets/madar_lockup.dart';
+import '../widgets/madar_logo.dart';
 import '../services/updater.dart';
 
 /// Settings page: link to the themes page, general, router and data.
@@ -41,10 +41,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                MadarLockup(
-                  width: 132,
-                  color: scheme.onSurface,
-                ),
+                const MadarLogo(size: 52, radius: 14),
                 const SizedBox(height: 4),
                 Text(
                   s.tagline,

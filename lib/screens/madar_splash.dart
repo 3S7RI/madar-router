@@ -10,7 +10,7 @@ import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
-import '../widgets/madar_lockup.dart';
+import '../widgets/madar_logo.dart';
 
 const String kMadarIntroAsset = 'assets/intro/madar_intro.mp4';
 
@@ -105,8 +105,8 @@ class _MadarSplashState extends State<MadarSplash>
             FadeTransition(
               opacity: CurvedAnimation(parent: _fade, curve: Curves.easeOut),
               child: Center(
-                child: MadarLockup.dark(
-                  width: MediaQuery.sizeOf(context).width * 0.78,
+                child: MadarLogo(
+                  size: MediaQuery.sizeOf(context).width * 0.26,
                 ),
               ),
             ),
