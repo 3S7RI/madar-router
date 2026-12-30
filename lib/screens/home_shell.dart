@@ -83,15 +83,19 @@ class _HomeShellState extends State<HomeShell> {
       ],
     );
 
-    final content = Column(
-      children: [
-        const UpdateBanner(),
-        Expanded(child: pages),
-      ],
+    final content = GlassGround(
+      style: c.style,
+      child: Column(
+        children: [
+          const UpdateBanner(),
+          Expanded(child: pages),
+        ],
+      ),
     );
 
     final onHome = _tabIndex == 0;
     return Scaffold(
+      backgroundColor: Colors.transparent,
       extendBodyBehindAppBar: onHome,
       appBar: AppBar(
         backgroundColor: onHome ? Colors.transparent : null,

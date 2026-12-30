@@ -2,7 +2,9 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/madar_styles.dart';
 import '../theme/madar_themes.dart';
+import 'glass.dart';
 
 /// Fixed blue house + Wi-Fi logo in a white rounded square.
 /// Never recolored by theme.
@@ -86,7 +88,7 @@ class _HousePainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-/// Per-theme background shape language (pattern + gradient), painted behind UI.
+/// The coloured ground every screen sits on, in the current style's colours.
 class ThemedBackground extends StatelessWidget {
   const ThemedBackground({
     super.key,
@@ -95,88 +97,9 @@ class ThemedBackground extends StatelessWidget {
   });
   final MadarPalette palette;
   final Widget child;
-  @override
-  Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: palette.gradient
-                  ? LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        palette.background,
-                        Color.lerp(palette.background, palette.primary, 0.14)!,
-                      ],
-                    )
-                  : null,
-              color: palette.gradient ? null : palette.background,
-            ),
-          ),
-        ),
-        if (palette.pattern != MadarPattern.none)
-          Positioned.fill(
-            child: CustomPaint(
-              painter: _PatternPainter(palette.pattern, palette.primary),
-            ),
-          ),
-        child,
-      ],
-    );
-  }
-}
-
-class _PatternPainter extends CustomPainter {
-  _PatternPainter(this.pattern, this.color);
-  final MadarPattern pattern;
-  final Color color;
-  @override
-  void paint(Canvas canvas, Size size) {
-    final p = Paint()..color = color.withValues(alpha: 0.07);
-    switch (pattern) {
-      case MadarPattern.dots:
-        for (double x = 14; x < size.width; x += 34) {
-          for (double y = 14; y < size.height; y += 34) {
-            canvas.drawCircle(Offset(x, y), 2.2, p);
-          }
-        }
-      case MadarPattern.grid:
-        p.strokeWidth = 1;
-        for (double x = 0; x < size.width; x += 42) {
-          canvas.drawLine(Offset(x, 0), Offset(x, size.height), p);
-        }
-        for (double y = 0; y < size.height; y += 42) {
-          canvas.drawLine(Offset(0, y), Offset(size.width, y), p);
-        }
-      case MadarPattern.diagonal:
-        p.strokeWidth = 10;
-        for (double i = -size.height; i < size.width; i += 64) {
-          canvas.drawLine(
-            Offset(i, size.height),
-            Offset(i + size.height, 0),
-            p,
-          );
-        }
-      case MadarPattern.orbit:
-        p
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.4;
-        final c = Offset(size.width * 0.85, size.height * 0.08);
-        for (final r in [70.0, 120.0, 175.0, 235.0]) {
-          canvas.drawCircle(c, r, p);
-        }
-        final c2 = Offset(size.width * 0.05, size.height * 0.92);
-        for (final r in [60.0, 105.0, 155.0]) {
-          canvas.drawCircle(c2, r, p);
-        }
-      case MadarPattern.none:
-        break;
-    }
-  }
 
   @override
-  bool shouldRepaint(covariant _PatternPainter old) =>
-      old.pattern != pattern || old.color != color;
+  Widget build(BuildContext context) =>
+      GlassGround(style: MadarStyles.byId(palette.id), child: child);
 }
+

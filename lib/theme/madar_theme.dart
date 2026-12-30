@@ -214,7 +214,7 @@ class MadarThemePalette {
         scrolledUnderElevation: 0,
       ),
       cardTheme: CardThemeData(
-        color: p.card,
+        color: p.card.withValues(alpha: p.isDark ? 0.55 : 0.72),
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
