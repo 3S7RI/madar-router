@@ -22,13 +22,29 @@ class MadarApp extends StatefulWidget {
   State<MadarApp> createState() => _MadarAppState();
 }
 
-class _MadarAppState extends State<MadarApp> {
+class _MadarAppState extends State<MadarApp> with WidgetsBindingObserver {
   bool _introDone = false;
 
   @override
   void initState() {
     super.initState();
     _introDone = widget.skipIntro;
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Coming back from the background: the router session and the live reads
+  /// are rebuilt, so the speed card measures again instead of staying dead.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      widget.controller.onAppResumed();
+    }
   }
 
   @override

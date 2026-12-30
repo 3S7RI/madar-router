@@ -902,6 +902,7 @@ class MadarController extends ChangeNotifier {
   HuaweiOntDriver? _liveOnt;
   HuaweiDriver? _liveApi;
   bool _polling = false;
+  int _pollFailures = 0;
   int _ticks = 0;
 
   Timer? _autoRefresh;
@@ -951,13 +952,33 @@ class MadarController extends ChangeNotifier {
   Future<void> _stopMonitor() async {
     _monitor?.cancel();
     _monitor = null;
+    _pollFailures = 0;
+    _speedSamples.clear();
+    // Nothing is being measured any more, so the card must not keep showing
+    // the last number as if it were the speed now.
+    hasSpeedReading = false;
+    await _resetLive();
+  }
+
+  Future<void> _resetLive() async {
     final ont = _liveOnt;
     final api = _liveApi;
     _liveOnt = null;
     _liveApi = null;
-    _speedSamples.clear();
     await ont?.close();
     api?.dispose();
+  }
+
+  /// The app came back to the foreground. The router session and the counter
+  /// polling do not survive being away, so both are rebuilt and a reading
+  /// arrives within a few seconds. If the session expired, this signs in
+  /// again instead of leaving the card dead.
+  Future<void> onAppResumed() async {
+    if (!registered) return;
+    await _stopMonitor();
+    _startMonitor();
+    startAutoRefresh();
+    await refreshEverything();
   }
 
   Future<void> _poll() async {
@@ -974,12 +995,18 @@ class MadarController extends ChangeNotifier {
           ? await (_liveOnt ??= HuaweiOntDriver(_config())).counters()
           : await (_liveApi ??= HuaweiDriver(_config())).counters();
       if (v != null) {
+        _pollFailures = 0;
         _applyCounters(v.$1, v.$2);
         notifyListeners();
       }
     } catch (_) {
-      // Stop rather than retry: repeated sign-ins can lock the router.
-      await _stopMonitor();
+      // The session can die while the app is in the background. Drop it so the
+      // next tick signs in again, and only give up if it keeps failing.
+      await _resetLive();
+      _pollFailures++;
+      if (_pollFailures >= 5) {
+        await _stopMonitor();
+      }
     } finally {
       _polling = false;
     }
