@@ -5,6 +5,8 @@ import '../core/app_strings.dart';
 import '../core/qr_crypto.dart';
 import '../models/network_models.dart';
 import 'guest_qr_screen.dart';
+import 'network_map_screen.dart';
+import 'security_screen.dart';
 import '../state/madar_controller.dart';
 import '../theme/madar_theme.dart';
 import '../widgets/theme_layouts.dart';
@@ -292,16 +294,28 @@ class DashboardScreen extends StatelessWidget {
         Icons.devices_rounded,
         'الأجهزة المتصلة',
         '${controller.activeDevices.length} جهاز',
-        () => onNavigate(2),
+        () => onNavigate(1),
       ),
       (
         Icons.monitor_heart_outlined,
         'دكتور الخط',
         controller.hasLineReading ? '${line.score}/100 • ${line.grade}' : 'لسه مفيش قراءة',
-        () => onNavigate(3, networkSubTab: 2),
+        () => onNavigate(2, networkSubTab: 2),
       ),
       (Icons.qr_code_2_rounded, 'مشاركة QR', 'للضيوف', () => _showQrSheet(context)),
       (Icons.data_usage_rounded, 'الباقة', 'السعة والتجديد', () => _editBundle(context)),
+      (
+        Icons.hub_rounded,
+        'خريطة الشبكة',
+        '${controller.devices.length} جهاز',
+        () => _push(context, NetworkMapScreen(controller: controller)),
+      ),
+      (
+        Icons.shield_outlined,
+        'مركز الحماية',
+        controller.intruders.isEmpty ? 'الشبكة مقفولة' : '${controller.intruders.length} جهاز غريب',
+        () => _push(context, SecurityScreen(controller: controller)),
+      ),
     ];
 
     if (layout == MadarLayout.sand) {
@@ -363,6 +377,10 @@ class DashboardScreen extends StatelessWidget {
     );
   }
 
+  void _push(BuildContext context, Widget screen) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+  }
+
   Widget _alert(BuildContext context, NetworkDevice d) {
     return Card(
       shape: RoundedRectangleBorder(
@@ -375,7 +393,7 @@ class DashboardScreen extends StatelessWidget {
             style: TextStyle(fontWeight: FontWeight.w700, color: MadarColors.warning)),
         subtitle: Text(d.name, overflow: TextOverflow.ellipsis),
         trailing: TextButton(
-          onPressed: () => onNavigate(2),
+          onPressed: () => onNavigate(1),
           child: const Text('تفاصيل'),
         ),
       ),
@@ -396,7 +414,7 @@ class DashboardScreen extends StatelessWidget {
                 const Text('أجهزة البيت',
                     style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
                 const Spacer(),
-                TextButton(onPressed: () => onNavigate(2), child: const Text('عرض الكل')),
+                TextButton(onPressed: () => onNavigate(1), child: const Text('عرض الكل')),
               ],
             ),
             if (list.isEmpty)

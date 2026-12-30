@@ -520,9 +520,12 @@ class MadarController extends ChangeNotifier {
   }
 
   void _log(String msg, [EventSeverity severity = EventSeverity.info]) {
+    final now = DateTime.now();
+    final stamp =
+        '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
     events.insert(
       0,
-      RouterEvent(timestamp: 'الآن', severity: severity, message: msg),
+      RouterEvent(timestamp: stamp, severity: severity, message: msg),
     );
     if (events.length > 25) {
       events = events.sublist(0, 25);

@@ -13,14 +13,23 @@ void main() {
 }
 
 class MadarApp extends StatefulWidget {
-  const MadarApp({super.key, required this.controller});
+  const MadarApp({super.key, required this.controller, this.skipIntro = false});
   final MadarController controller;
+
+  /// Skips the animated splash (used by widget tests and previews).
+  final bool skipIntro;
   @override
   State<MadarApp> createState() => _MadarAppState();
 }
 
 class _MadarAppState extends State<MadarApp> {
   bool _introDone = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _introDone = widget.skipIntro;
+  }
 
   @override
   Widget build(BuildContext context) {

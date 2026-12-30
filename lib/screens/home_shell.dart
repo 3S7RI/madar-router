@@ -4,9 +4,12 @@ import '../state/madar_controller.dart';
 import '../core/app_strings.dart';
 import '../theme/madar_theme.dart';
 import '../widgets/madar_logo.dart';
+import 'activity_screen.dart';
+import 'analytics_screen.dart';
 import 'dashboard_screen.dart';
 import 'devices_screen.dart';
 import 'network_screen.dart';
+import 'security_screen.dart';
 import 'settings_screen.dart';
 
 class HomeShell extends StatefulWidget {
@@ -23,8 +26,8 @@ class _HomeShellState extends State<HomeShell> {
 
   void _navigate(int tabIndex, {int? networkSubTab}) {
     setState(() {
-      // Other screens still use the old numbering, which had a members tab.
-      _tabIndex = const [0, 1, 1, 2, 3][tabIndex];
+      // 0 الرئيسية • 1 الأجهزة • 2 الشبكة • 3 التقارير • 4 الإعدادات
+      _tabIndex = tabIndex.clamp(0, 4);
       if (networkSubTab != null) _networkSubTab = networkSubTab;
     });
   }
@@ -46,6 +49,11 @@ class _HomeShellState extends State<HomeShell> {
       (Icons.home_outlined, Icons.home_rounded, s.home),
       (Icons.devices_outlined, Icons.devices_rounded, s.devices),
       (Icons.wifi_outlined, Icons.wifi_rounded, s.network),
+      (
+        Icons.insights_outlined,
+        Icons.insights_rounded,
+        s.t('التقارير', 'Reports'),
+      ),
       (Icons.settings_outlined, Icons.settings_rounded, s.settings),
     ];
     Widget icon(int i, IconData data) =>
@@ -66,6 +74,7 @@ class _HomeShellState extends State<HomeShell> {
           subTab: _networkSubTab,
           onSubTabChanged: (i) => setState(() => _networkSubTab = i),
         )),
+        capped(AnalyticsScreen(controller: c)),
         capped(SettingsScreen(controller: c)),
       ],
     );
@@ -130,6 +139,30 @@ class _HomeShellState extends State<HomeShell> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'مركز النشاط',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => ActivityScreen(controller: c),
+              ),
+            ),
+            icon: Badge(
+              isLabelVisible: intrudersCount > 0,
+              label: Text('$intrudersCount'),
+              child: const Icon(Icons.notifications_none_rounded),
+            ),
+          ),
+          IconButton(
+            tooltip: 'مركز الحماية',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => SecurityScreen(controller: c),
+              ),
+            ),
+            icon: const Icon(Icons.shield_outlined),
+          ),
           IconButton(
             tooltip: 'تحديث القراءة',
             onPressed: c.isRefreshing

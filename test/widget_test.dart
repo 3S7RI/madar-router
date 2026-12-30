@@ -107,7 +107,9 @@ void main() {
   testWidgets('MadarApp renders RTL Arabic dashboard and navigates tabs',
       (tester) async {
     final controller = MadarController(loadPersisted: false);
-    await tester.pumpWidget(MadarApp(controller: controller));
+    // The animated splash decodes embedded images, which never completes in a
+    // widget test, so this test starts straight at the shell.
+    await tester.pumpWidget(MadarApp(controller: controller, skipIntro: true));
     await tester.pumpAndSettle();
 
     expect(find.text('مدَار'), findsOneWidget);
