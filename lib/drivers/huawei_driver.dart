@@ -353,10 +353,38 @@ class HuaweiDriver extends RouterDriver {
           downMbps: 0,
           usedGB: 0,
           limitMbps: 0,
+          totalBytes: _deviceBytes(m),
+          connectedSince: _deviceSince(m),
         );
       }
     }
     return byMac.values.toList();
+  }
+
+  /// The router's byte counter for one device, when the payload has one.
+  /// Rates (bits per second) are not counters, so they are not used here.
+  int? _deviceBytes(Map<String, dynamic> m) {
+    final down = _findNum(m, ['downbytes', 'rxbytes', 'receivedbytes', 'trafficdown']);
+    final up = _findNum(m, ['upbytes', 'txbytes', 'sentbytes', 'trafficup']);
+    if (down != null || up != null) {
+      return ((down ?? 0) + (up ?? 0)).toInt();
+    }
+    final total = _findNum(m, ['totalbytes', 'traffic', 'bytecount', 'usedbytes']);
+    return total?.toInt();
+  }
+
+  /// When the device joined, from the connection time the payload carries.
+  DateTime? _deviceSince(Map<String, dynamic> m) {
+    final secs = _findNum(m, [
+      'accesstime',
+      'connecttime',
+      'activetime',
+      'assoctime',
+      'onlinetime',
+      'leasetime',
+    ]);
+    if (secs == null || secs <= 0) return null;
+    return DateTime.now().subtract(Duration(seconds: secs.toInt()));
   }
 
   LineStats? _parseLine(dynamic dsl) {

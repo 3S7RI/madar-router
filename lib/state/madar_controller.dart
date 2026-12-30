@@ -41,6 +41,14 @@ class MadarController extends ChangeNotifier {
   bool hasUsageReading = false;
   bool hasSpeedReading = false;
 
+  /// Per-device usage the app has seen with its own eyes since it started
+  /// watching. The router keeps no history, so this can never be a month
+  /// total, and the screen says when the count began.
+  final Map<String, double> deviceUsageGB = {};
+  final Map<String, int> _deviceLastBytes = {};
+  DateTime? usageWatchingSince;
+  bool hasDeviceUsageReading = false;
+
   /// True only after the router itself reported its Wi-Fi settings. Until then
   /// the Wi-Fi screen says the state is unknown instead of showing a default.
   bool hasWifiReading = false;
@@ -1482,6 +1490,7 @@ class MadarController extends ChangeNotifier {
         maxDownMbps = snap.lineStats!.syncDownMbps;
       }
     }
+    _accountDeviceBytes(snap.devices);
     if (snap.wanDownBytes != null || snap.wanUpBytes != null) {
       _applyCounters(snap.wanDownBytes ?? 0, snap.wanUpBytes ?? 0);
     }
@@ -1493,6 +1502,28 @@ class MadarController extends ChangeNotifier {
     await _saveToDisk();
     notifyListeners();
     return true;
+  }
+
+  /// Adds the difference between two reads of the router's per-device counter.
+  /// A device the router says nothing about gets no number at all.
+  void _accountDeviceBytes(List<NetworkDevice> list) {
+    var any = false;
+    for (final d in list) {
+      final bytes = d.totalBytes;
+      if (bytes == null) continue;
+      any = true;
+      final last = _deviceLastBytes[d.mac];
+      // A counter that went backwards means the device reconnected.
+      if (last != null && bytes >= last) {
+        deviceUsageGB[d.mac] =
+            (deviceUsageGB[d.mac] ?? 0) + (bytes - last) / 1e9;
+      }
+      _deviceLastBytes[d.mac] = bytes;
+    }
+    if (any && !hasDeviceUsageReading) {
+      hasDeviceUsageReading = true;
+      usageWatchingSince = DateTime.now();
+    }
   }
 
   void triggerRebootLog() {
@@ -1560,6 +1591,8 @@ class MadarController extends ChangeNotifier {
     'customNames': customNames,
     'customKinds': customKinds,
     'hiddenMacs': hiddenMacs.toList(),
+    'deviceUsageGB': deviceUsageGB,
+    'usageWatchingSince': usageWatchingSince?.millisecondsSinceEpoch,
     'weSession': _we.session,
     'weQuota': weQuota?.toJson(),
     'weLandline': weLandline,
@@ -1632,6 +1665,18 @@ class MadarController extends ChangeNotifier {
       customNames = Map<String, String>.from((map['customNames'] as Map?) ?? {});
       customKinds = Map<String, String>.from((map['customKinds'] as Map?) ?? {});
       hiddenMacs = Set<String>.from((map['hiddenMacs'] as List?) ?? const []);
+      final usage = map['deviceUsageGB'];
+      if (usage is Map) {
+        deviceUsageGB
+          ..clear()
+          ..addAll({
+            for (final e in usage.entries)
+              '${e.key}': (e.value as num).toDouble(),
+          });
+      }
+      final since = map['usageWatchingSince'] as int?;
+      usageWatchingSince =
+          since == null ? null : DateTime.fromMillisecondsSinceEpoch(since);
       weLandline = (map['weLandline'] as String?) ?? '';
       wePassword = (map['wePassword'] as String?) ?? '';
       _we.restore(Map<String, dynamic>.from((map['weSession'] as Map?) ?? {}));

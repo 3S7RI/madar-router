@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../state/madar_controller.dart';
 import '../theme/madar_theme.dart';
 import '../widgets/device_sheet.dart';
+import 'device_screen.dart';
 
 class DevicesScreen extends StatefulWidget {
   const DevicesScreen({super.key, required this.controller});
@@ -98,7 +99,12 @@ class _DevicesScreenState extends State<DevicesScreen> {
             ),
             child: InkWell(
               borderRadius: BorderRadius.circular(c.palette.cardRadius),
-              onTap: () => openDeviceSheet(context, c, d),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => DeviceScreen(controller: c, mac: d.mac),
+                ),
+              ),
               child: Padding(
               padding: const EdgeInsets.all(14),
               child: Column(
@@ -201,9 +207,25 @@ class _DevicesScreenState extends State<DevicesScreen> {
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      if (d.signal > 0) Text('الإشارة ${d.signal}%'),
+                      if (c.hasDeviceUsageReading)
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 10),
+                          child: Text(
+                            c.deviceUsageGB[d.mac] == null
+                                ? 'مفيش استهلاك مسجّل'
+                                : '${c.deviceUsageGB[d.mac]!.toStringAsFixed(2)} جيجا',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        )
+                      else if (d.signal > 0)
+                        Text('الإشارة ${d.signal}%'),
                       TextButton(
-                        onPressed: () => openDeviceSheet(context, c, d),
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => DeviceScreen(controller: c, mac: d.mac),
+                          ),
+                        ),
                         child: const Text('الإعدادات'),
                       ),
                     ],

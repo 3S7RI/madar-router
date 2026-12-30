@@ -120,6 +120,8 @@ class NetworkDevice {
     required this.downMbps,
     required this.usedGB,
     required this.limitMbps,
+    this.totalBytes,
+    this.connectedSince,
   });
 
   final String mac;
@@ -135,6 +137,13 @@ class NetworkDevice {
   double downMbps;
   double usedGB;
   int limitMbps; // 0 = unlimited
+
+  /// The router's own byte counter for this device, when it reports one.
+  /// Null means the router says nothing about this device's traffic.
+  int? totalBytes;
+
+  /// When the router says this device joined. Null when it does not say.
+  DateTime? connectedSince;
 
   double get effectiveDownMbps {
     if (blocked || !online) return 0;
@@ -156,6 +165,8 @@ class NetworkDevice {
         'downMbps': downMbps,
         'usedGB': usedGB,
         'limitMbps': limitMbps,
+        'totalBytes': totalBytes,
+        'connectedSince': connectedSince?.millisecondsSinceEpoch,
       };
 
   factory NetworkDevice.fromJson(Map<String, dynamic> json) => NetworkDevice(
@@ -171,10 +182,16 @@ class NetworkDevice {
         online: (json['online'] as bool?) ?? true,
         blocked: (json['blocked'] as bool?) ?? false,
         unknown: (json['unknown'] as bool?) ?? false,
-        signal: (json['signal'] as int?) ?? 80,
+        signal: (json['signal'] as int?) ?? 0,
         downMbps: (json['downMbps'] as num?)?.toDouble() ?? 0,
         usedGB: (json['usedGB'] as num?)?.toDouble() ?? 0,
         limitMbps: (json['limitMbps'] as int?) ?? 0,
+        totalBytes: (json['totalBytes'] as num?)?.toInt(),
+        connectedSince: json['connectedSince'] == null
+            ? null
+            : DateTime.fromMillisecondsSinceEpoch(
+                (json['connectedSince'] as num).toInt(),
+              ),
       );
 }
 
