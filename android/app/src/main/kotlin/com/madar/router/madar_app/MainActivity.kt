@@ -17,6 +17,40 @@ import java.io.File
 class MainActivity : FlutterActivity() {
     private val channelName = "madar/installer"
     private val secureChannel = "madar/secure"
+    private val walletChannel = "madar/wallet"
+
+    /// Opens the Etisalat Cash wallet if it is on the phone. False when it is
+    /// not, so the screen can fall back to copying the number.
+    private fun openEtisalatCash(): Boolean {
+        val candidates = listOf(
+            "com.etisalat.cash",
+            "com.etisalat.cash.wallet",
+            "com.etisalat.cashapp",
+            "com.etisalatcash",
+        )
+        for (id in candidates) {
+            val intent = packageManager.getLaunchIntentForPackage(id) ?: continue
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            return try {
+                startActivity(intent)
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+        for (uri in listOf("etisalatcash://", "etisalat-cash://")) {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (intent.resolveActivity(packageManager) == null) continue
+            return try {
+                startActivity(intent)
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+        return false
+    }
 
     /// A copy signed with another certificate is not this app, so it does not
     /// start. Nothing is deleted or damaged; it simply refuses to run.
@@ -53,6 +87,14 @@ class MainActivity : FlutterActivity() {
                         openInstallSettings()
                         result.success(true)
                     }
+                    else -> result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, walletChannel)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "openEtisalatCash" -> result.success(openEtisalatCash())
                     else -> result.notImplemented()
                 }
             }
