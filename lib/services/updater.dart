@@ -138,30 +138,10 @@ class Updater {
     if (Platform.isWindows) return _installWindows(progress);
     if (!Platform.isAndroid) return 'التحديث مش متاح على الجهاز ده.';
 
-    final dir = Directory('${(await getTemporaryDirectory()).path}/updates');
-    await dir.create(recursive: true);
-    final file = File('${dir.path}/$_asset');
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
-    try {
-      final req = await client.getUrl(Uri.parse(update.apkUrl));
-      req.headers.set('User-Agent', 'madar-app');
-      final res = await req.close();
-      if (res.statusCode != 200) {
-        throw Exception('التحميل فشل (${res.statusCode}).');
-      }
-      final out = file.openWrite();
-      var got = 0;
-      await for (final chunk in res.timeout(const Duration(seconds: 60))) {
-        out.add(chunk);
-        got += chunk.length;
-        if (res.contentLength > 0) progress(got / res.contentLength);
-      }
-      await out.close();
-    } catch (e) {
-      client.close();
-      return '$e'.replaceFirst('Exception: ', '');
+    final file = await _download(update, progress);
+    if (file == null) {
+      return 'الاتصال قطع أثناء التحميل. جرّب تاني، وهنكمل من المكان اللي وقفنا فيه.';
     }
-    client.close();
 
     var canInstall = true;
     try {
@@ -192,6 +172,67 @@ class Updater {
       return ok
           ? 'مقدرتش أفتح المثبّت، فتحتلك صفحة التحميل.'
           : 'مقدرتش أفتح المثبّت ولا صفحة التحميل.';
+    }
+    return null;
+  }
+
+  /// Streams the APK to disk, resuming from what is already written when the
+  /// server honours a Range request, and retrying a dropped connection.
+  static Future<File?> _download(
+    MadarUpdate update,
+    void Function(double) progress,
+  ) async {
+    final dir = Directory('${(await getTemporaryDirectory()).path}/updates');
+    await dir.create(recursive: true);
+    final part = File('${dir.path}/$_asset.part');
+    final done = File('${dir.path}/$_asset');
+
+    for (var attempt = 1; attempt <= 3; attempt++) {
+      final have = await part.exists() ? await part.length() : 0;
+      final client = HttpClient()
+        ..connectionTimeout = const Duration(seconds: 20)
+        ..idleTimeout = const Duration(seconds: 30)
+        ..autoUncompress = false;
+      IOSink? sink;
+      try {
+        final req = await client.getUrl(Uri.parse(update.apkUrl));
+        req.followRedirects = true;
+        req.maxRedirects = 5;
+        req.headers.set('User-Agent', 'madar-app');
+        if (have > 0) {
+          req.headers.set(HttpHeaders.rangeHeader, 'bytes=$have-');
+        }
+        final res = await req.close();
+        final resuming = res.statusCode == 206 && have > 0;
+        if (res.statusCode != 200 && !resuming) {
+          throw HttpException('HTTP ${res.statusCode}');
+        }
+        final total = (res.contentLength > 0
+                ? res.contentLength + (resuming ? have : 0)
+                : 0)
+            .toDouble();
+        var got = resuming ? have : 0;
+        if (!resuming && have > 0) await part.writeAsBytes(const []);
+        sink = part.openWrite(mode: resuming ? FileMode.append : FileMode.write);
+        await for (final chunk in res.timeout(const Duration(seconds: 45))) {
+          sink.add(chunk);
+          got += chunk.length;
+          if (total > 0) progress((got / total).clamp(0, 1));
+        }
+        await sink.flush();
+        await sink.close();
+        sink = null;
+        client.close();
+        if (await done.exists()) await done.delete();
+        return await part.rename(done.path);
+      } catch (_) {
+        try {
+          await sink?.close();
+        } catch (_) {}
+        client.close();
+        // Keep the bytes already on disk and try again from there.
+        if (attempt == 3) return null;
+      }
     }
     return null;
   }

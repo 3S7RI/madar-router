@@ -16,9 +16,15 @@ class AnalyticsScreen extends StatelessWidget {
   static String gb(double v) =>
       v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
 
+  /// The same source the home tab reads: the package WE reported when there
+  /// is one, and the numbers he typed only as a fallback.
+  double get _plan => controller.weQuota?.total ?? controller.bundleGB;
+  double get _used => controller.weQuota?.used ?? controller.bundleUsedGB;
+  bool get _hasPlan => _plan > 0;
+
   QuotaForecast get _forecast => QuotaEngine.forecast(
-        usedGB: controller.bundleUsedGB,
-        planGB: controller.bundleGB,
+        usedGB: _used,
+        planGB: _plan,
         cycleDay: controller.cycleDay,
         cycleLength: controller.cycleLength,
       );
@@ -198,16 +204,16 @@ class AnalyticsScreen extends StatelessWidget {
           StatTile(
             icon: Icons.speed_rounded,
             label: 'متوسط الاستهلاك اليومي',
-            value: '${gb(f.avgDailyGB)} جيجا',
+            value: _hasPlan ? '${gb(f.avgDailyGB)} جيجا' : '—',
             color: p.primary,
-            caption: 'من بداية الدورة',
+            caption: _hasPlan ? 'من بداية الدورة' : 'محتاجين قراءة من الراوتر',
           ),
           StatTile(
             icon: Icons.shield_moon_outlined,
             label: 'الحد اليومي الآمن',
-            value: '${gb(f.safeDailyGB)} جيجا',
+            value: _hasPlan ? '${gb(f.safeDailyGB)} جيجا' : '—',
             color: MadarColors.success,
-            caption: 'عشان تكفي لحد التجديد',
+            caption: _hasPlan ? 'محسوب من الباقة والأيام الباقية' : 'محتاجين قراءة من الراوتر',
           ),
         ),
         const SizedBox(height: 10),
@@ -215,16 +221,24 @@ class AnalyticsScreen extends StatelessWidget {
           StatTile(
             icon: Icons.data_usage_rounded,
             label: 'المتبقي في الباقة',
-            value: '${gb(f.remainingGB)} جيجا',
+            value: _hasPlan ? '${gb(f.remainingGB)} جيجا' : '—',
             color: p.secondary,
-            caption: '${100 - f.percentUsed}% من الباقة',
+            caption: _hasPlan ? '${100 - f.percentUsed}% من الباقة' : 'محتاجين قراءة من الراوتر',
           ),
           StatTile(
             icon: Icons.event_available_rounded,
             label: 'أيام متبقية',
-            value: '${f.daysLeft} يوم',
+            value: controller.weQuota?.daysLeft != null
+                ? '${controller.weQuota!.daysLeft} يوم'
+                : _hasPlan
+                    ? '${f.daysLeft} يوم'
+                    : '—',
             color: MadarColors.warning,
-            caption: 'لحد يوم التجديد',
+            caption: controller.weQuota?.daysLeft != null
+                ? 'من WE'
+                : _hasPlan
+                    ? 'محسوبة من يوم التجديد'
+                    : 'محتاجين قراءة من الراوتر',
           ),
         ),
       ],

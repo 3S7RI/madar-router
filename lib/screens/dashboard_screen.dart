@@ -99,6 +99,24 @@ class DashboardScreen extends StatelessWidget {
             up: controller.currentUpMbps,
             hasReading: controller.hasSpeedReading,
           ),
+          if (controller.hasSpeedReading &&
+              controller.currentDownMbps <= 0 &&
+              controller.currentUpMbps <= 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                'مفيش حركة على الشبكة دلوقتي',
+                style: TextStyle(fontSize: 11, color: style.muted),
+              ),
+            )
+          else if (!controller.hasSpeedReading)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                'الراوتر مش بيبعت السرعة لحظياً',
+                style: TextStyle(fontSize: 11, color: style.muted),
+              ),
+            ),
         ],
       ),
     );
