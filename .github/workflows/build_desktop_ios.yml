@@ -22,7 +22,11 @@ jobs:
           f=windows/runner/main.cpp
           sed -i 's/Win32Window::Size size(1280, 720)/Win32Window::Size size(1200, 760)/; s/L"madar_app"/L"Madar"/' $f
       - name: Build
-        run: flutter build windows --release
+        shell: bash
+        run: |
+          BUILD=$(git log -1 --format=%ct)
+          flutter build windows --release --dart-define=BUILD=$BUILD
+          echo $BUILD > build/windows/x64/runner/Release/build.txt
       - uses: actions/upload-artifact@v4
         with:
           name: madar-windows

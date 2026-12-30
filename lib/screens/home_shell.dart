@@ -6,6 +6,7 @@ import '../state/madar_controller.dart';
 import '../core/app_strings.dart';
 import '../theme/madar_theme.dart';
 import '../widgets/madar_logo.dart';
+import '../widgets/update_banner.dart';
 import 'activity_screen.dart';
 import 'analytics_screen.dart';
 import 'dashboard_screen.dart';
@@ -78,6 +79,13 @@ class _HomeShellState extends State<HomeShell> {
         )),
         capped(AnalyticsScreen(controller: c)),
         capped(SettingsScreen(controller: c)),
+      ],
+    );
+
+    final content = Column(
+      children: [
+        const UpdateBanner(),
+        Expanded(child: pages),
       ],
     );
 
@@ -226,10 +234,10 @@ class _HomeShellState extends State<HomeShell> {
                   ],
                 ),
                 const VerticalDivider(width: 1),
-                Expanded(child: pages),
+                Expanded(child: content),
               ],
             )
-          : pages,
+          : content,
       bottomNavigationBar: wide
           ? null
           : NavigationBar(

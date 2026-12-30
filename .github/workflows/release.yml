@@ -62,8 +62,13 @@ jobs:
 
           <sub>نسخة تجريبية.</sub>
 
+          <!-- android-build:@ANDROID@ windows-build:@WINDOWS@ -->
+
           </div>
           NOTES
+          a=$(cat apk/build.txt 2>/dev/null || echo 0)
+          w=$(cat win/build.txt 2>/dev/null || echo 0)
+          sed -i "s/@ANDROID@/$a/; s/@WINDOWS@/$w/" notes.md
           gh release view downloads >/dev/null 2>&1 || gh release create downloads --target "$GITHUB_SHA" --title "تحميل مدَار" --notes-file notes.md --latest
           gh release upload downloads out/* --clobber
           gh release edit downloads --title "تحميل مدَار" --notes-file notes.md
