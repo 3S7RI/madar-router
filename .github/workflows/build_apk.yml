@@ -5,6 +5,9 @@ on:
     branches: [ "main" ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -50,3 +53,26 @@ jobs:
           path: |
             build/app/outputs/flutter-apk/app-release.apk
             build/app/outputs/flutter-apk/build.txt
+      # The updater reads this number back from the release notes, so it is
+      # written here, from the same stamp the APK was built with, and never by
+      # hand.
+      - name: Write the build number into the release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          BUILD=$(cat build/app/outputs/flutter-apk/build.txt)
+          TAG=madar-android
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" -q .body \
+              | sed '/android-build:/d' > /tmp/body.md || true
+          else
+            : > /tmp/body.md
+          fi
+          printf '%s\n\n<!-- android-build:%s -->\n' "$(cat /tmp/body.md)" "$BUILD" > /tmp/notes.md
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file /tmp/notes.md
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "مدار أندرويد" --notes-file /tmp/notes.md --prerelease
+          fi
+          echo "release $TAG now points at build $BUILD"

@@ -70,5 +70,21 @@ jobs:
           w=$(cat win/build.txt 2>/dev/null || echo 0)
           sed -i "s/@ANDROID@/$a/; s/@WINDOWS@/$w/" notes.md
           gh release view downloads >/dev/null 2>&1 || gh release create downloads --target "$GITHUB_SHA" --title "تحميل مدَار" --notes-file notes.md --latest
-          gh release upload downloads out/* --clobber
+          # Replace each file in place. `gh release upload --clobber` was
+          # failing here with a 404 from the upload endpoint whenever the
+          # asset had just been replaced, so the delete and the upload are
+          # done as separate, explicit calls with a retry.
+          for f in out/*; do
+            name=$(basename "$f")
+            for id in $(gh api "repos/$GH_REPO/releases/tags/downloads" -q ".assets[] | select(.name==\"$name\") | .id"); do
+              gh api -X DELETE "repos/$GH_REPO/releases/assets/$id" || true
+            done
+            for try in 1 2 3; do
+              if gh release upload downloads "$f" --repo "$GH_REPO"; then break; fi
+              echo "upload of $name failed (try $try), waiting"
+              sleep $((try * 5))
+            done
+            gh api "repos/$GH_REPO/releases/tags/downloads" -q ".assets[] | select(.name==\"$name\") | .name" | grep -qx "$name" \
+              || { echo "::error title=Publish failure::$name did not land on the downloads release"; exit 1; }
+          done
           gh release edit downloads --title "تحميل مدَار" --notes-file notes.md
