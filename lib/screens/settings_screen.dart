@@ -4,7 +4,7 @@ import '../state/madar_controller.dart';
 import '../core/app_strings.dart';
 import '../theme/madar_styles.dart';
 import '../widgets/glass.dart';
-import '../widgets/madar_logo.dart';
+import '../widgets/madar_lockup.dart';
 
 /// Settings page: link to the themes page, general, router and data.
 /// The app icon and the name «مدَار» stay fixed in every theme.
@@ -22,15 +22,14 @@ class SettingsScreen extends StatelessWidget {
       children: [
         Row(
           children: [
-            const MadarLogo(size: 52, radius: 14),
-            const SizedBox(width: 12),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'مدَار',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 20),
+                MadarLockup(
+                  width: 132,
+                  color: scheme.onSurface,
                 ),
+                const SizedBox(height: 4),
                 Text(
                   s.tagline,
                   style: TextStyle(

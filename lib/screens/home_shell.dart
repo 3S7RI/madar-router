@@ -6,7 +6,7 @@ import '../state/madar_controller.dart';
 import '../core/app_strings.dart';
 import '../theme/madar_theme.dart';
 import '../widgets/glass.dart';
-import '../widgets/madar_logo.dart';
+import '../widgets/madar_lockup.dart';
 import '../widgets/update_banner.dart';
 import 'activity_screen.dart';
 import 'analytics_screen.dart';
@@ -128,9 +128,9 @@ class _HomeShellState extends State<HomeShell> {
         elevation: 0,
         scrolledUnderElevation: 0,
         titleSpacing: 16,
-        title: onHome ? null : Row(
+        title: Row(
           children: [
-            const MadarLogo(size: 36, radius: 10),
+            MadarLockup(width: 88, color: scheme.onSurface),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
@@ -139,33 +139,29 @@ class _HomeShellState extends State<HomeShell> {
                 children: [
                   Row(
                     children: [
-                      const Text(
-                        'مدَار',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 17,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: MadarColors.success.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          c.loginFailed
-                              ? 'مش متصل'
-                              : c.lastReadAt != null
-                              ? s.connected
-                              : 'جاري القراءة',
-                          style: const TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                            color: MadarColors.success,
+                      Flexible(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: MadarColors.success.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            c.loginFailed
+                                ? 'مش متصل'
+                                : c.lastReadAt != null
+                                ? s.connected
+                                : 'جاري القراءة',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: MadarColors.success,
+                            ),
                           ),
                         ),
                       ),

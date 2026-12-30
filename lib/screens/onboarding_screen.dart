@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/app_strings.dart';
 import '../state/madar_controller.dart';
-import '../widgets/madar_logo.dart';
+import '../widgets/madar_lockup.dart';
 
 /// First-launch gate: register your real network before the app shows
 /// anything. No demo/fake data is displayed before this.
@@ -65,7 +65,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             shrinkWrap: true,
             padding: const EdgeInsets.all(24),
             children: [
-              const Center(child: MadarLogo(size: 84, radius: 22)),
+              Center(
+                child: MadarLockup(
+                  width: 240,
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+              ),
               const SizedBox(height: 20),
               Text(
                 s.t('سجّل شبكتك', 'Register your network'),

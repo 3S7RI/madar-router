@@ -39,6 +39,7 @@ dependencies:
   shared_preferences: ^2.3.3
   qr_flutter: ^4.1.0
   crypto: ^3.0.6
+  video_player: ^2.14.1
 
 dev_dependencies:
   flutter_test:
@@ -72,6 +73,19 @@ flutter:
 
   # For details regarding adding assets from package dependencies, see
   # https://flutter.dev/to/asset-from-package
+
+  assets:
+    - assets/intro/madar_intro.mp4
+
+  # Brand fonts, bundled so the lockup renders the same on every phone.
+  # Licences sit next to the files (SIL Open Font License 1.1).
+  fonts:
+    - family: ElMessiri
+      fonts:
+        - asset: assets/fonts/ElMessiri-Variable.ttf
+    - family: Outfit
+      fonts:
+        - asset: assets/fonts/Outfit-Variable.ttf
 
   # To add custom fonts to your application, add a fonts section here,
   # in this "flutter" section. Each entry in this list should have a

@@ -1,10 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:madar_app/core/line_doctor.dart';
 import 'package:madar_app/core/quota_engine.dart';
 import 'package:madar_app/drivers/huawei_driver.dart';
 import 'package:madar_app/main.dart';
 import 'package:madar_app/models/network_models.dart';
 import 'package:madar_app/state/madar_controller.dart';
+import 'package:madar_app/widgets/glass.dart';
+import 'package:madar_app/widgets/madar_lockup.dart';
 
 void main() {
   group('QuotaEngine', () {
@@ -112,14 +115,23 @@ void main() {
     await tester.pumpWidget(MadarApp(controller: controller, skipIntro: true));
     await tester.pumpAndSettle();
 
-    expect(find.text('مدَار'), findsOneWidget);
-    expect(find.text('استهلاك الباقة الشهرية'), findsOneWidget);
+    // The brand is the lockup widget now, not a plain text run.
+    expect(find.byType(MadarLockup), findsWidgets);
+    expect(find.text('السرعة الآن'), findsOneWidget);
+    expect(find.textContaining('مستخدم'), findsWidgets);
 
-    await tester.tap(find.text('الأجهزة'));
+    // The bottom bar is icon-only glass now, so tabs are tapped by icon.
+    await tester.tap(find.descendant(
+      of: find.byType(GlassBar),
+      matching: find.byIcon(Icons.smartphone_rounded),
+    ), warnIfMissed: false);
     await tester.pumpAndSettle();
     expect(find.textContaining('iPhone 15 Pro'), findsWidgets);
 
-    await tester.tap(find.text('الشبكة'));
+    await tester.tap(find.descendant(
+      of: find.byType(GlassBar),
+      matching: find.byIcon(Icons.wifi_rounded),
+    ), warnIfMissed: false);
     await tester.pumpAndSettle();
     expect(find.text('شبكة 2.4 GHz (تغطية أوسع)'), findsOneWidget);
   });
