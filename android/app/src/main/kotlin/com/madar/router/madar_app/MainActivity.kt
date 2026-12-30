@@ -1,8 +1,13 @@
 package com.madar.router.madar_app
 
 import android.app.AlertDialog
+import android.app.AppOpsManager
+import android.app.usage.NetworkStatsManager
+import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
 import android.net.Uri
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -18,6 +23,59 @@ class MainActivity : FlutterActivity() {
     private val channelName = "madar/installer"
     private val secureChannel = "madar/secure"
     private val walletChannel = "madar/wallet"
+    private val usageChannel = "madar/usage"
+
+    /// True only when the user has granted usage access to this app in Android
+    /// settings. Without it Android gives no numbers at all.
+    private fun hasUsageAccess(): Boolean {
+        val ops = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+        val mode = ops.unsafeCheckOpNoThrow(
+            AppOpsManager.OPSTR_GET_USAGE_STATS,
+            android.os.Process.myUid(),
+            packageName,
+        )
+        return mode == AppOpsManager.MODE_ALLOWED
+    }
+
+    /// The phone's own IPv4 address on the home network, so the device list can
+    /// tell which row is this phone.
+    private fun ownIp(): String {
+        try {
+            val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            @Suppress("DEPRECATION")
+            val ip = wifi.connectionInfo.ipAddress
+            if (ip != 0) {
+                return String.format(
+                    "%d.%d.%d.%d",
+                    ip and 0xff,
+                    ip shr 8 and 0xff,
+                    ip shr 16 and 0xff,
+                    ip shr 24 and 0xff,
+                )
+            }
+        } catch (_: Exception) {
+        }
+        return ""
+    }
+
+    /// This app's own data usage over Wi-Fi since the given moment, from
+    /// Android's own counters. Null when access has not been granted.
+    private fun ownUsage(sinceMs: Long): Long? {
+        if (!hasUsageAccess()) return null
+        return try {
+            val manager = getSystemService(Context.NETWORK_STATS_SERVICE) as NetworkStatsManager
+            val start = if (sinceMs > 0) sinceMs else System.currentTimeMillis() - 86_400_000L
+            val bucket = manager.querySummaryForDevice(
+                ConnectivityManager.TYPE_WIFI,
+                null,
+                start,
+                System.currentTimeMillis(),
+            )
+            bucket.rxBytes + bucket.txBytes
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     /// Opens the Etisalat Cash wallet if it is on the phone. False when it is
     /// not, so the screen can fall back to copying the number.
@@ -87,6 +145,31 @@ class MainActivity : FlutterActivity() {
                         openInstallSettings()
                         result.success(true)
                     }
+                    else -> result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, usageChannel)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "hasAccess" -> result.success(hasUsageAccess())
+                    "openSettings" -> {
+                        try {
+                            startActivity(
+                                Intent(
+                                    Settings.ACTION_USAGE_ACCESS_SETTINGS,
+                                    Uri.parse("package:$packageName"),
+                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                            result.success(true)
+                        } catch (_: Exception) {
+                            result.success(false)
+                        }
+                    }
+                    "ownIp" -> result.success(ownIp())
+                    "ownUsage" -> result.success(
+                        ownUsage(call.argument<Number>("since")?.toLong() ?: 0L),
+                    )
                     else -> result.notImplemented()
                 }
             }

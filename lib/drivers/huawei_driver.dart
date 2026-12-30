@@ -365,50 +365,23 @@ class HuaweiDriver extends RouterDriver {
   /// The router's byte counter for one device, when the payload has one.
   /// Rates (bits per second) are not counters, so they are not used here.
   int? _deviceBytes(Map<String, dynamic> m) {
-    final down = _findNum(m, ['downbytes', 'rxbytes', 'receivedbytes', 'trafficdown']);
-    final up = _findNum(m, ['upbytes', 'txbytes', 'sentbytes', 'trafficup']);
+    // The Huawei host payload carries TxKBytes and RxKBytes per device, in
+    // kilobytes. Some firmwares leave them at zero even while the device is
+    // busy, so a zero here means "not reported", never "used nothing".
+    final downKb = _findNum(m, ['rxkbytes', 'downkbytes', 'rxkb']);
+    final upKb = _findNum(m, ['txkbytes', 'upkbytes', 'txkb']);
+    if (downKb != null || upKb != null) {
+      final kb = (downKb ?? 0) + (upKb ?? 0);
+      if (kb > 0) return (kb * 1024).toInt();
+    }
+    final down = _findNum(m, ['downbytes', 'rxbytes', 'receivedbytes']);
+    final up = _findNum(m, ['upbytes', 'txbytes', 'sentbytes']);
     if (down != null || up != null) {
-      return ((down ?? 0) + (up ?? 0)).toInt();
+      final total = (down ?? 0) + (up ?? 0);
+      if (total > 0) return total.toInt();
     }
-    final total = _findNum(m, ['totalbytes', 'traffic', 'bytecount', 'usedbytes']);
-    return total?.toInt();
-  }
-
-  /// What the router recorded about this device's traffic, when it keeps such
-  /// a log: the domains it resolved and when. An empty list means the router
-  /// answered but keeps nothing, which is what the screen reports.
-  Future<List<(String, DateTime?)>> deviceActivity(String mac) async {
-    final err = await _login();
-    if (err != null) return const [];
-    final target = mac.toUpperCase().replaceAll('-', ':');
-    for (final path in const [
-      '/api/ntwk/accesslog',
-      '/api/ntwk/dnslog',
-      '/api/ntwk/netlog',
-      '/api/ntwk/access_log',
-    ]) {
-      final body = await _getJson(path);
-      if (body == null) continue;
-      final out = <(String, DateTime?)>[];
-      for (final m in _maps(body)) {
-        final host = _value(m, ['domain', 'hostname', 'host', 'url', 'name']);
-        if (host is! String || host.trim().isEmpty) continue;
-        final owner = _value(m, ['mac', 'clientmac', 'devicemac']);
-        if (owner is String &&
-            owner.toUpperCase().replaceAll('-', ':') != target) {
-          continue;
-        }
-        final stamp = _findNum(m, ['time', 'timestamp', 'ts']);
-        out.add((
-          host.trim(),
-          stamp == null
-              ? null
-              : DateTime.fromMillisecondsSinceEpoch(stamp.toInt() * 1000),
-        ));
-      }
-      if (out.isNotEmpty) return out;
-    }
-    return const [];
+    final total = _findNum(m, ['totalbytes', 'bytecount', 'usedbytes']);
+    return (total != null && total > 0) ? total.toInt() : null;
   }
 
   /// The device's current rate in Mbps, when the payload reports one. The

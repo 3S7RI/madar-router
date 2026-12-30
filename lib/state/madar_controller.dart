@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/dns_presets.dart';
 import '../core/line_doctor.dart';
+import '../core/own_usage.dart';
 import '../core/plain_error.dart';
 import '../core/quota_engine.dart';
 import '../core/secure_store.dart';
@@ -1491,6 +1492,7 @@ class MadarController extends ChangeNotifier {
       }
     }
     _accountDeviceBytes(snap.devices);
+    unawaited(loadOwnUsage());
     if (snap.wanDownBytes != null || snap.wanUpBytes != null) {
       _applyCounters(snap.wanDownBytes ?? 0, snap.wanUpBytes ?? 0);
     }
@@ -1504,20 +1506,31 @@ class MadarController extends ChangeNotifier {
     return true;
   }
 
-  /// Asks the router what it recorded about one device. Empty means the
-  /// router keeps no such log; nothing is invented to fill the gap.
-  Future<List<(String, DateTime?)>> deviceActivity(String mac) async {
-    final id = driverId;
-    if (id != 'huawei') return const [];
-    final driver = HuaweiDriver(_config());
-    try {
-      return await driver.deviceActivity(mac);
-    } catch (_) {
-      return const [];
-    } finally {
-      driver.dispose();
+  /// This phone's own address on the home network, so the device list knows
+  /// which row is the phone the app is running on.
+  String ownDeviceIp = '';
+
+  /// This phone's own usage from Android, used only when the router reports
+  /// nothing for it. Null until it is read, and null when Android has not been
+  /// given the permission.
+  double? ownDeviceUsageGB;
+  bool ownUsageAccess = false;
+
+  Future<void> loadOwnUsage() async {
+    ownDeviceIp = await OwnUsage.ownIp();
+    ownUsageAccess = await OwnUsage.hasAccess();
+    final since = usageWatchingSince;
+    if (ownUsageAccess && since != null) {
+      final bytes = await OwnUsage.bytesSince(since);
+      ownDeviceUsageGB = bytes == null ? null : bytes / 1e9;
     }
+    notifyListeners();
   }
+
+  /// True when this row is the phone the app runs on and the router gave no
+  /// number for it, so its usage can come from Android instead.
+  bool ownUsageApplies(NetworkDevice d) =>
+      ownDeviceIp.isNotEmpty && d.ip == ownDeviceIp;
 
   /// Adds the difference between two reads of the router's per-device counter.
   /// A device the router says nothing about gets no number at all.
