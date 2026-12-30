@@ -32,18 +32,28 @@ double _back(double x) {
 }
 
 class IntroFrame extends StatelessWidget {
-  const IntroFrame({super.key, required this.direction, required this.t});
+  const IntroFrame({
+    super.key,
+    required this.direction,
+    required this.t,
+    this.font,
+    this.weight = 800,
+  });
 
   final IntroDirection direction;
   final double t;
 
+  /// Wordmark family; null falls back to the app's own type.
+  final String? font;
+  final double weight;
+
   @override
   Widget build(BuildContext context) => switch (direction) {
-        IntroDirection.pulse => _Pulse(t: t),
-        IntroDirection.assembly => _Assembly(t: t),
-        IntroDirection.blobs => _Blobs(t: t),
-        IntroDirection.data => _Data(t: t),
-        IntroDirection.shine => _Shine(t: t),
+        IntroDirection.pulse => _Pulse(t: t, font: font, weight: weight),
+        IntroDirection.assembly => _Assembly(t: t, font: font, weight: weight),
+        IntroDirection.blobs => _Blobs(t: t, font: font, weight: weight),
+        IntroDirection.data => _Data(t: t, font: font, weight: weight),
+        IntroDirection.shine => _Shine(t: t, font: font, weight: weight),
       };
 }
 
@@ -107,9 +117,13 @@ class _Wordmark extends StatelessWidget {
     this.from = 0.55,
     this.to = 0.85,
     this.spacing = 2,
+    this.font,
+    this.weight = 800,
   });
 
   final double t;
+  final String? font;
+  final double weight;
   final double from;
   final double to;
   final double spacing;
@@ -129,7 +143,11 @@ class _Wordmark extends StatelessWidget {
               style: TextStyle(
                 fontSize: 56,
                 height: 1,
+                fontFamily: font,
                 fontWeight: FontWeight.w800,
+                fontVariations: font == null
+                    ? null
+                    : [FontVariation('wght', weight)],
                 color: Colors.white,
                 letterSpacing: spacing,
               ),
@@ -139,6 +157,10 @@ class _Wordmark extends StatelessWidget {
               'التحكم الذكي في راوتر البيت',
               style: TextStyle(
                 fontSize: 13.5,
+                fontFamily: font,
+                fontVariations: font == null
+                    ? null
+                    : [FontVariation('wght', 400)],
                 color: Colors.white.withValues(alpha: 0.68),
               ),
             ),
@@ -173,9 +195,11 @@ class _Underline extends StatelessWidget {
 // ── ١ نبضة: rings rippling out of the logo ─────────────────────────
 
 class _Pulse extends StatelessWidget {
-  const _Pulse({required this.t});
+  const _Pulse({required this.t, this.font, this.weight = 800});
 
   final double t;
+  final String? font;
+  final double weight;
 
   @override
   Widget build(BuildContext context) {
@@ -223,7 +247,7 @@ class _Pulse extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 26),
-          _Wordmark(t: t),
+          _Wordmark(t: t, font: font, weight: weight),
           const SizedBox(height: 18),
           _Underline(t: t, width: 96),
         ],
@@ -235,15 +259,19 @@ class _Pulse extends StatelessWidget {
 // ── ٢ تجميع: pieces fly together into the mark ─────────────────────
 
 class _Assembly extends StatelessWidget {
-  const _Assembly({required this.t});
+  const _Assembly({required this.t, this.font, this.weight = 800});
 
   final double t;
+  final String? font;
+  final double weight;
 
   @override
   Widget build(BuildContext context) {
     final tile = _easeOut(_seg(t, 0.34, 0.56));
     final house = _easeOut(_seg(t, 0.10, 0.40));
     final wifi = _easeOut(_seg(t, 0.20, 0.50));
+    // The pieces settle into the real brand mark for the last beat.
+    final mark = _easeOut(_seg(t, 0.62, 0.80));
     return _Ground(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -278,7 +306,7 @@ class _Assembly extends StatelessWidget {
                 Transform.translate(
                   offset: Offset(0, -18 - 40 * (1 - house)),
                   child: Opacity(
-                    opacity: house,
+                    opacity: house * (1 - mark),
                     child: const Icon(
                       Icons.home_rounded,
                       size: 48,
@@ -289,7 +317,7 @@ class _Assembly extends StatelessWidget {
                 Transform.translate(
                   offset: Offset(0, 28 + 42 * (1 - wifi)),
                   child: Opacity(
-                    opacity: wifi,
+                    opacity: wifi * (1 - mark),
                     child: const Icon(
                       Icons.wifi_rounded,
                       size: 30,
@@ -297,11 +325,18 @@ class _Assembly extends StatelessWidget {
                     ),
                   ),
                 ),
+                Opacity(
+                  opacity: mark,
+                  child: Transform.scale(
+                    scale: 0.94 + 0.06 * mark,
+                    child: const MadarLogo(size: 120, radius: 30),
+                  ),
+                ),
               ],
             ),
           ),
           const SizedBox(height: 20),
-          _Wordmark(t: t, from: 0.5, to: 0.8),
+          _Wordmark(t: t, font: font, weight: weight, from: 0.5, to: 0.8),
           const SizedBox(height: 18),
           _Underline(t: t, width: 96, from: 0.66),
         ],
@@ -313,9 +348,11 @@ class _Assembly extends StatelessWidget {
 // ── ٣ بلور: coloured lights merge into one orb ─────────────────────
 
 class _Blobs extends StatelessWidget {
-  const _Blobs({required this.t});
+  const _Blobs({required this.t, this.font, this.weight = 800});
 
   final double t;
+  final String? font;
+  final double weight;
 
   @override
   Widget build(BuildContext context) {
@@ -383,7 +420,7 @@ class _Blobs extends StatelessWidget {
           ),
           Align(
             alignment: const Alignment(0, 0.42),
-            child: _Wordmark(t: t, from: 0.6, to: 0.88),
+            child: _Wordmark(t: t, font: font, weight: weight, from: 0.6, to: 0.88),
           ),
           Align(
             alignment: const Alignment(0, 0.60),
@@ -398,9 +435,11 @@ class _Blobs extends StatelessWidget {
 // ── ٤ بيانات: speed streaming up, then it settles into the mark ────
 
 class _Data extends StatelessWidget {
-  const _Data({required this.t});
+  const _Data({required this.t, this.font, this.weight = 800});
 
   final double t;
+  final String? font;
+  final double weight;
 
   @override
   Widget build(BuildContext context) {
@@ -459,7 +498,7 @@ class _Data extends StatelessWidget {
           ),
           Align(
             alignment: const Alignment(0, 0.42),
-            child: _Wordmark(t: t, from: 0.66, to: 0.9),
+            child: _Wordmark(t: t, font: font, weight: weight, from: 0.66, to: 0.9),
           ),
           Align(
             alignment: const Alignment(0, 0.60),
@@ -509,9 +548,11 @@ class _StreamPainter extends CustomPainter {
 // ── ٥ سطوع: light sweeping across the mark ─────────────────────────
 
 class _Shine extends StatelessWidget {
-  const _Shine({required this.t});
+  const _Shine({required this.t, this.font, this.weight = 800});
 
   final double t;
+  final String? font;
+  final double weight;
 
   @override
   Widget build(BuildContext context) {
@@ -583,7 +624,7 @@ class _Shine extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 26),
-          _Wordmark(t: t, from: 0.42, to: 0.78, spacing: 2),
+          _Wordmark(t: t, font: font, weight: weight, from: 0.42, to: 0.78, spacing: 2),
           const SizedBox(height: 18),
           _Underline(t: t, width: 96, from: 0.62),
         ],
