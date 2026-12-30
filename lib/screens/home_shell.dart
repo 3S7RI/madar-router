@@ -35,6 +35,40 @@ class _HomeShellState extends State<HomeShell> {
     final scheme = Theme.of(context).colorScheme;
     final intrudersCount = c.intruders.length;
     final s = S(c.language);
+    // Desktop windows get a side menu; phones keep the bottom bar.
+    final wide = MediaQuery.sizeOf(context).width >= 900;
+    Widget devicesIcon(IconData icon) => Badge(
+          isLabelVisible: intrudersCount > 0,
+          label: Text('$intrudersCount'),
+          child: Icon(icon),
+        );
+    final tabs = [
+      (Icons.home_outlined, Icons.home_rounded, s.home),
+      (Icons.devices_outlined, Icons.devices_rounded, s.devices),
+      (Icons.wifi_outlined, Icons.wifi_rounded, s.network),
+      (Icons.settings_outlined, Icons.settings_rounded, s.settings),
+    ];
+    Widget icon(int i, IconData data) =>
+        i == 1 ? devicesIcon(data) : Icon(data);
+    Widget capped(Widget child, [double width = 860]) => Center(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: width),
+            child: child,
+          ),
+        );
+    final pages = IndexedStack(
+      index: _tabIndex,
+      children: [
+        capped(DashboardScreen(controller: c, onNavigate: _navigate), 1200),
+        capped(DevicesScreen(controller: c)),
+        capped(NetworkScreen(
+          controller: c,
+          subTab: _networkSubTab,
+          onSubTabChanged: (i) => setState(() => _networkSubTab = i),
+        )),
+        capped(SettingsScreen(controller: c)),
+      ],
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -138,53 +172,42 @@ class _HomeShellState extends State<HomeShell> {
           ),
         ],
       ),
-      body: IndexedStack(
-        index: _tabIndex,
-        children: [
-          DashboardScreen(controller: c, onNavigate: _navigate),
-          DevicesScreen(controller: c),
-          NetworkScreen(
-            controller: c,
-            subTab: _networkSubTab,
-            onSubTabChanged: (i) => setState(() => _networkSubTab = i),
-          ),
-          SettingsScreen(controller: c),
-        ],
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tabIndex,
-        onDestinationSelected: (i) => setState(() => _tabIndex = i),
-        destinations: [
-          NavigationDestination(
-            icon: const Icon(Icons.home_outlined),
-            selectedIcon: const Icon(Icons.home_rounded),
-            label: s.home,
-          ),
-          NavigationDestination(
-            icon: Badge(
-              isLabelVisible: intrudersCount > 0,
-              label: Text('$intrudersCount'),
-              child: const Icon(Icons.devices_outlined),
+      body: wide
+          ? Row(
+              children: [
+                NavigationRail(
+                  extended: true,
+                  minExtendedWidth: 200,
+                  selectedIndex: _tabIndex,
+                  onDestinationSelected: (i) => setState(() => _tabIndex = i),
+                  destinations: [
+                    for (var i = 0; i < tabs.length; i++)
+                      NavigationRailDestination(
+                        icon: icon(i, tabs[i].$1),
+                        selectedIcon: icon(i, tabs[i].$2),
+                        label: Text(tabs[i].$3),
+                      ),
+                  ],
+                ),
+                const VerticalDivider(width: 1),
+                Expanded(child: pages),
+              ],
+            )
+          : pages,
+      bottomNavigationBar: wide
+          ? null
+          : NavigationBar(
+              selectedIndex: _tabIndex,
+              onDestinationSelected: (i) => setState(() => _tabIndex = i),
+              destinations: [
+                for (var i = 0; i < tabs.length; i++)
+                  NavigationDestination(
+                    icon: icon(i, tabs[i].$1),
+                    selectedIcon: icon(i, tabs[i].$2),
+                    label: tabs[i].$3,
+                  ),
+              ],
             ),
-            selectedIcon: Badge(
-              isLabelVisible: intrudersCount > 0,
-              label: Text('$intrudersCount'),
-              child: const Icon(Icons.devices_rounded),
-            ),
-            label: s.devices,
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.wifi_outlined),
-            selectedIcon: const Icon(Icons.wifi_rounded),
-            label: s.network,
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.settings_outlined),
-            selectedIcon: const Icon(Icons.settings_rounded),
-            label: s.settings,
-          ),
-        ],
-      ),
     );
   }
 

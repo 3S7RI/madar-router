@@ -238,20 +238,25 @@ class ThemesScreen extends StatelessWidget {
         palette: controller.palette,
         child: Scaffold(
           appBar: AppBar(title: const Text('الثيمات')),
-          body: GridView.count(
-            crossAxisCount: 3,
-            padding: const EdgeInsets.all(12),
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-            childAspectRatio: 0.72,
-            children: [
-              for (final p in MadarPalettes.all)
-                _ThemeCard(
-                  palette: p,
-                  selected: controller.themeId == p.id,
-                  onTap: () => controller.setTheme(p.id),
-                ),
-            ],
+          body: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: GridView.count(
+                crossAxisCount: 3,
+                padding: const EdgeInsets.all(12),
+                mainAxisSpacing: 10,
+                crossAxisSpacing: 10,
+                childAspectRatio: 0.72,
+                children: [
+                  for (final p in MadarPalettes.all)
+                    _ThemeCard(
+                      palette: p,
+                      selected: controller.themeId == p.id,
+                      onTap: () => controller.setTheme(p.id),
+                    ),
+                ],
+              ),
+            ),
           ),
         ),
       ),

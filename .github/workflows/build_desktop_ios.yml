@@ -20,7 +20,7 @@ jobs:
         run: |
           cp tools/app_icon.ico windows/runner/resources/app_icon.ico
           f=windows/runner/main.cpp
-          sed -i 's/Win32Window::Size size(1280, 720)/Win32Window::Size size(480, 700)/; s/L"madar_app"/L"Madar"/' $f
+          sed -i 's/Win32Window::Size size(1280, 720)/Win32Window::Size size(1200, 760)/; s/L"madar_app"/L"Madar"/' $f
       - name: Build
         run: flutter build windows --release
       - uses: actions/upload-artifact@v4

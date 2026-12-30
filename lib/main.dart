@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'screens/home_shell.dart';
@@ -36,27 +35,6 @@ class _MadarAppState extends State<MadarApp> {
           supportedLocales: const [Locale('ar'), Locale('en')],
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
           theme: MadarThemePalette.fromPalette(controller.palette),
-          // The screens are designed for a phone: on a wide Windows window keep
-          // them in a centred column instead of stretching them.
-          builder: (context, child) {
-            final media = MediaQuery.of(context);
-            if (defaultTargetPlatform != TargetPlatform.windows ||
-                media.size.width <= 520) {
-              return child!;
-            }
-            return ColoredBox(
-              color: Theme.of(context).scaffoldBackgroundColor,
-              child: Center(
-                child: SizedBox(
-                  width: 520,
-                  child: MediaQuery(
-                    data: media.copyWith(size: Size(520, media.size.height)),
-                    child: child!,
-                  ),
-                ),
-              ),
-            );
-          },
           home: !_introDone
               ? MadarSplash(onFinished: () => setState(() => _introDone = true))
               : !controller.loaded
@@ -66,7 +44,15 @@ class _MadarAppState extends State<MadarApp> {
                   palette: controller.palette,
                   child: HomeShell(controller: controller),
                 )
-              : OnboardingScreen(controller: controller),
+              : ColoredBox(
+                  color: Theme.of(context).scaffoldBackgroundColor,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 560),
+                      child: OnboardingScreen(controller: controller),
+                    ),
+                  ),
+                ),
         );
       },
     );

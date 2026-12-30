@@ -23,23 +23,46 @@ class DashboardScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final layout = layoutOf(controller.themeId);
     final intruders = controller.intruders;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-      children: [
-        _status(context),
+    final first = <Widget>[
+      _usage(context, layout),
+      const SizedBox(height: 12),
+      _actions(context, layout),
+    ];
+    final second = <Widget>[
+      _speed(context, layout),
+      const SizedBox(height: 12),
+      if (intruders.isNotEmpty) ...[
+        _alert(context, intruders.first),
         const SizedBox(height: 12),
-        _usage(context, layout),
-        const SizedBox(height: 12),
-        _speed(context, layout),
-        const SizedBox(height: 12),
-        _actions(context, layout),
-        const SizedBox(height: 12),
-        if (intruders.isNotEmpty) ...[
-          _alert(context, intruders.first),
-          const SizedBox(height: 12),
-        ],
-        _devices(context, layout),
       ],
+      _devices(context, layout),
+    ];
+    return LayoutBuilder(
+      builder: (context, box) => ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        children: [
+          _status(context),
+          const SizedBox(height: 12),
+          if (box.maxWidth >= 680)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: Column(children: first)),
+                const SizedBox(width: 16),
+                Expanded(child: Column(children: second)),
+              ],
+            )
+          else ...[
+            _usage(context, layout),
+            const SizedBox(height: 12),
+            _speed(context, layout),
+            const SizedBox(height: 12),
+            _actions(context, layout),
+            const SizedBox(height: 12),
+            ...second.skip(2),
+          ],
+        ],
+      ),
     );
   }
 
