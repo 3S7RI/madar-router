@@ -1,8 +1,10 @@
 package com.madar.router.madar_app
 
+import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
@@ -14,6 +16,24 @@ import java.io.File
 /// installed silently: Android shows its own "update this app?" sheet.
 class MainActivity : FlutterActivity() {
     private val channelName = "madar/installer"
+    private val secureChannel = "madar/secure"
+
+    /// A copy signed with another certificate is not this app, so it does not
+    /// start. Nothing is deleted or damaged; it simply refuses to run.
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (!AppSignature.isTrusted(this)) {
+            AlertDialog.Builder(this)
+                .setTitle("نسخة غير أصلية")
+                .setMessage(
+                    "التطبيق ده اتغيّر بعد ما اتبنى، فمش هيكمّل. " +
+                        "نزّل النسخة الأصلية من صفحة مدار.",
+                )
+                .setCancelable(false)
+                .setPositiveButton("إغلاق") { _, _ -> finish() }
+                .show()
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -34,6 +54,26 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                     }
                     else -> result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, secureChannel)
+            .setMethodCallHandler { call, result ->
+                try {
+                    when (call.method) {
+                        "encrypt" -> {
+                            val data = call.argument<String>("data") ?: ""
+                            result.success(SecureStore.encrypt(data))
+                        }
+                        "decrypt" -> {
+                            val data = call.argument<String>("data") ?: ""
+                            result.success(SecureStore.decrypt(data))
+                        }
+                        "signature" -> result.success(AppSignature.actual(this))
+                        else -> result.notImplemented()
+                    }
+                } catch (e: Exception) {
+                    result.error("secure", e.message ?: "failed", null)
                 }
             }
     }

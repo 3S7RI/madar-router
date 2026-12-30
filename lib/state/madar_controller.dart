@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/dns_presets.dart';
 import '../core/line_doctor.dart';
 import '../core/quota_engine.dart';
+import '../core/secure_store.dart';
 import '../core/qr_crypto.dart';
 import '../drivers/huawei_driver.dart';
 import '../drivers/huawei_ont_driver.dart';
@@ -1473,7 +1474,10 @@ class MadarController extends ChangeNotifier {
   }
 
   String exportBackupJson() {
-    final map = _toJson()..remove('wePassword');
+    // A backup never carries the WE password or its signed-in session.
+    final map = _toJson()
+      ..remove('wePassword')
+      ..remove('weSession');
     final json = const JsonEncoder.withIndent('  ').convert(map);
     _log('تم إنشاء نسخة احتياطية كاملة لإعدادات مدَار.', EventSeverity.success);
     _saveToDisk();
@@ -1551,7 +1555,12 @@ class MadarController extends ChangeNotifier {
   Future<void> _saveToDisk() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_storageKey, jsonEncode(_toJson()));
+      // The whole state is sealed with the keystore key, so the router and WE
+      // passwords never sit in the clear on the device.
+      await prefs.setString(
+        _storageKey,
+        await SecureStore.seal(jsonEncode(_toJson())),
+      );
     } catch (_) {}
   }
 
@@ -1564,7 +1573,14 @@ class MadarController extends ChangeNotifier {
         notifyListeners();
         return;
       }
-      final map = jsonDecode(raw) as Map<String, dynamic>;
+      final opened = await SecureStore.open(raw);
+      if (opened == null) {
+        // A stored state we cannot decrypt is not readable state.
+        loaded = true;
+        notifyListeners();
+        return;
+      }
+      final map = jsonDecode(opened) as Map<String, dynamic>;
       final savedTheme = map['themeId'] as String?;
       themeId = savedTheme != null
           ? MadarStyles.migrate(savedTheme)
@@ -1600,7 +1616,7 @@ class MadarController extends ChangeNotifier {
       _cycle = (map['cycle'] as String?) ?? '';
       _lastTotalBytes = (map['lastTotalBytes'] as num?)?.toInt();
       planGB = (map['planGB'] as num?)?.toDouble() ?? 200;
-      usedGB = (map['usedGB'] as num?)?.toDouble() ?? 128.4;
+      usedGB = (map['usedGB'] as num?)?.toDouble() ?? 0;
       nightSaver = (map['nightSaver'] as bool?) ?? false;
       activeDnsId = (map['activeDnsId'] as String?) ?? 'family';
       if (map['wifi'] is Map<String, dynamic>) {
@@ -1643,6 +1659,9 @@ class MadarController extends ChangeNotifier {
         }
         await _saveToDisk();
       }
+      // An install that saved before the keystore existed is re-saved sealed,
+      // so the plaintext copy does not stay on the device.
+      if (!raw.startsWith('enc1:')) unawaited(_saveToDisk());
       loaded = true;
       expireGuestIfNeeded();
       notifyListeners();

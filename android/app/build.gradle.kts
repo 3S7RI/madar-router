@@ -1,5 +1,25 @@
 import java.io.File
+import java.security.KeyStore
+import java.security.MessageDigest
 import java.util.Base64
+
+/// SHA-256 of the certificate this build is signed with, baked in so the app
+/// can check at startup that it is still the copy we built. Empty when the
+/// keystore is not on the machine (tests, a plain compile).
+fun signingCertSha256(): String {
+    val home = System.getProperty("user.home") ?: return ""
+    val file = File(home, ".android/debug.keystore")
+    if (!file.exists()) return ""
+    return try {
+        val store = KeyStore.getInstance(KeyStore.getDefaultType())
+        file.inputStream().use { store.load(it, "android".toCharArray()) }
+        val cert = store.getCertificate("androiddebugkey") ?: return ""
+        MessageDigest.getInstance("SHA-256").digest(cert.encoded)
+            .joinToString("") { "%02x".format(it) }
+    } catch (e: Exception) {
+        ""
+    }
+}
 
 plugins {
     id("com.android.application")
@@ -32,11 +52,27 @@ android {
         versionName = flutter.versionName
     }
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
+            // Signing with the same key every build, so an update installs over
+            // the old copy and the signature check keeps passing.
             signingConfig = signingConfigs.getByName("debug")
+            buildConfigField(
+                "String",
+                "EXPECTED_SIGNATURE",
+                "\"${signingCertSha256()}\"",
+            )
+            // Shrink and obfuscate the release code so it cannot be read back.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
     }
 }

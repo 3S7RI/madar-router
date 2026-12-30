@@ -6,6 +6,7 @@ import '../theme/madar_styles.dart';
 import '../widgets/glass.dart';
 import '../widgets/madar_lockup.dart';
 import '../services/updater.dart';
+import 'support_screen.dart';
 
 /// Settings page: link to the themes page, general, router and data.
 /// The app icon and the name «مدَار» stay fixed in every theme.
@@ -109,6 +110,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 onChanged: c.setIntruderAlerts,
               ),
             ],
+          ),
+        ),
+        const SizedBox(height: 22),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.favorite_outline_rounded),
+            title: Text(s.t('ادعم المطور', 'Support the developer')),
+            subtitle: Text(
+              s.t('لو التطبيق عجبك، تقدر تدعم تطويره', 'If you like it, you can support it'),
+            ),
+            trailing: const Icon(Icons.chevron_left_rounded),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(builder: (_) => SupportScreen(controller: c)),
+            ),
           ),
         ),
         const SizedBox(height: 22),
