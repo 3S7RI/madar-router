@@ -330,7 +330,7 @@ class ZteDriver extends RouterDriver {
       devices = await _devices();
       line = await _line();
     } catch (e) {
-      errors.add('القراءة وقفت: $e');
+      errors.add('القراءة من الراوتر وقفت في النص. جرّب تحديث تاني.');
     }
     await _logout();
     if (devices.isEmpty) errors.add('الراوتر ما طلّعش قائمة أجهزة.');

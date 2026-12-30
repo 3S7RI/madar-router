@@ -37,7 +37,7 @@ class DashboardScreen extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'المتبقي في الباقة',
+              'المستهلك',
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
@@ -51,13 +51,13 @@ class DashboardScreen extends StatelessWidget {
               children: [
                 Text(
                   we != null
-                      ? glassGb(we.remain)
+                      ? glassGb(we.used)
                       : (controller.hasUsageReading ? glassGb(remain) : '—'),
                   style: TextStyle(
                     fontSize: 42,
                     fontWeight: FontWeight.w900,
                     height: 1,
-                    color: style.positive,
+                    color: style.ink,
                   ),
                 ),
                 const SizedBox(width: 6),
@@ -71,13 +71,30 @@ class DashboardScreen extends StatelessWidget {
                 ),
               ],
             ),
-            if (we != null && we.total > 0) ...[
-              const SizedBox(height: 6),
+            const SizedBox(height: 10),
+            if (we != null) ...[
               Text(
-                'من ${glassGb(we.total)} جيجا',
+                'المتبقي ${glassGb(we.remain)} جيجا',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: style.positive,
+                ),
+              ),
+              if (we.total > 0) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'من ${glassGb(we.total)} جيجا',
+                  style: TextStyle(fontSize: 12.5, color: style.muted),
+                ),
+              ],
+            ] else
+              Text(
+                controller.hasUsageReading
+                    ? 'المتبقي ${glassGb(remain)} جيجا'
+                    : 'لسه مفيش قراءة من WE',
                 style: TextStyle(fontSize: 13, color: style.muted),
               ),
-            ],
           ],
         ),
       ),

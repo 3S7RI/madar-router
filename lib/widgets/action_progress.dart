@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/plain_error.dart';
+
 import '../theme/madar_theme.dart';
 
 /// Shows a progress bar while [action] runs on the router, then an animated
@@ -47,7 +49,7 @@ class _ActionDialogState extends State<_ActionDialog> with TickerProviderStateMi
     try {
       error = await widget.action();
     } catch (e) {
-      error = '$e'.replaceFirst('Exception: ', '');
+      error = plainError(e);
     }
     if (!mounted) return;
     await _bar.animateTo(1, duration: const Duration(milliseconds: 350));

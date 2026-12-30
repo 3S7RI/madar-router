@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/dns_presets.dart';
 import '../core/line_doctor.dart';
+import '../core/plain_error.dart';
 import '../core/quota_engine.dart';
 import '../core/secure_store.dart';
 import '../core/qr_crypto.dart';
@@ -496,7 +497,7 @@ class MadarController extends ChangeNotifier {
               RegExp(r'<title>([^<]{0,40})').firstMatch(page)?.group(1)?.trim();
           report.add('$scheme $host: ${res.statusCode}, ${res.body.length}b, ${title ?? '-'}');
         } catch (e) {
-          final why = '$e';
+          final why = plainError(e);
           report.add('$scheme $host: ${why.length > 90 ? why.substring(0, 90) : why}');
         } finally {
           client.close();
@@ -648,7 +649,7 @@ class MadarController extends ChangeNotifier {
     try {
       await driver.setDeviceBlocked(mac, blocked);
     } catch (e) {
-      final why = '$e'.replaceFirst('Exception: ', '').replaceFirst('Unsupported operation: ', '');
+      final why = plainError(e);
       _log(why, EventSeverity.warning);
       _startMonitor();
       notifyListeners();
@@ -717,7 +718,7 @@ class MadarController extends ChangeNotifier {
     try {
       await driver.setDeviceSpeedLimit(mac, mbps);
     } catch (e) {
-      return '$e'.replaceFirst('Exception: ', '').replaceFirst('Unsupported operation: ', '');
+      return plainError(e);
     } finally {
       driver.dispose();
       _startMonitor();
@@ -810,7 +811,7 @@ class MadarController extends ChangeNotifier {
       await _weRead();
       return true;
     } catch (e) {
-      weError = '$e';
+      weError = plainError(e);
       notifyListeners();
       return false;
     }
@@ -839,10 +840,10 @@ class MadarController extends ChangeNotifier {
         await weSignInAgain();
         return;
       }
-      weError = '$e';
+      weError = plainError(e);
       notifyListeners();
     } catch (e) {
-      weError = '$e';
+      weError = plainError(e);
       notifyListeners();
     }
   }

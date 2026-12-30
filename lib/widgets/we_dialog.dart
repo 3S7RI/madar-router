@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../core/plain_error.dart';
 import '../state/madar_controller.dart';
 import '../theme/madar_theme.dart';
 
@@ -55,7 +56,7 @@ class _WeDialogState extends State<_WeDialog> {
     try {
       await action();
     } catch (e) {
-      _error = '$e'.replaceFirst('Exception: ', '');
+      _error = plainError(e);
       _captcha = null;
       _code.clear();
     }

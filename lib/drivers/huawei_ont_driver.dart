@@ -561,7 +561,7 @@ class HuaweiOntDriver extends RouterDriver {
       line = await _line();
       wan = await _wan();
     } catch (e) {
-      errors.add('القراءة وقفت: $e');
+      errors.add('القراءة من الراوتر وقفت في النص. جرّب تحديث تاني.');
     }
     await _logout();
     if (devices.isEmpty) errors.add('الراوتر ما طلّعش قائمة أجهزة.');

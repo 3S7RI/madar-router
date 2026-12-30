@@ -7,6 +7,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../core/plain_error.dart';
+
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
@@ -257,7 +259,7 @@ class Updater {
       }
       await out.close();
     } catch (e) {
-      return '$e'.replaceFirst('Exception: ', '');
+      return plainError(e);
     } finally {
       client.close();
     }
