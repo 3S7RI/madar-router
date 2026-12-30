@@ -141,6 +141,10 @@ class MadarController extends ChangeNotifier {
   List<NetworkDevice> get activeDevices =>
       devices.where((d) => d.online && !d.blocked).toList();
 
+  /// Every device the router has on its list, online or not.
+  List<NetworkDevice> get allDevices =>
+      devices.where((d) => !d.blocked).toList();
+
   List<NetworkDevice> get intruders =>
       devices.where((d) => d.online && d.unknown && !d.blocked).toList();
 
@@ -597,6 +601,8 @@ class MadarController extends ChangeNotifier {
     _log('تم تسجيل شبكتك في مدَار.', EventSeverity.success);
     await _saveToDisk();
     notifyListeners();
+    startAutoRefresh();
+    unawaited(refreshWe());
     await refreshRouterData();
     return result;
   }
@@ -767,18 +773,55 @@ class MadarController extends ChangeNotifier {
   final WeClient _we = WeClient();
   WeQuota? weQuota;
   String weLandline = '';
+  String wePassword = '';
   String? weError;
+  Uint8List? weCaptcha;
+  bool weNeedsCaptcha = false;
 
   Future<Uint8List?> weStart(String landline, String password) async {
     weLandline = landline.trim();
-    final captcha = await _we.start(landline, password);
-    if (captcha == null) await _weRead();
+    wePassword = password;
+    weNeedsCaptcha = false;
+    weCaptcha = null;
+    final captcha = await _we.start(weLandline, wePassword);
+    if (captcha == null) {
+      await _weRead();
+    } else {
+      weCaptcha = captcha;
+      weNeedsCaptcha = true;
+      notifyListeners();
+    }
+    await _saveToDisk();
     return captcha;
   }
 
   Future<void> weFinish(String code) async {
     await _we.finish(code);
+    weNeedsCaptcha = false;
+    weCaptcha = null;
     await _weRead();
+  }
+
+  /// Signs in again from the saved landline and password. Only a captcha code
+  /// still needs the user; everything else runs on its own.
+  Future<bool> weSignInAgain() async {
+    if (weLandline.isEmpty || wePassword.isEmpty) return false;
+    try {
+      final captcha = await _we.start(weLandline, wePassword);
+      if (captcha != null) {
+        weCaptcha = captcha;
+        weNeedsCaptcha = true;
+        weError = null;
+        notifyListeners();
+        return false;
+      }
+      await _weRead();
+      return true;
+    } catch (e) {
+      weError = '$e';
+      notifyListeners();
+      return false;
+    }
   }
 
   Future<void> _weRead() async {
@@ -788,11 +831,24 @@ class MadarController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Reads the package again with the saved session, if there is one.
+  /// Reads the package again on its own: the saved session first, and the
+  /// saved landline and password when that session has died.
   Future<void> refreshWe() async {
-    if (!_we.signedIn) return;
+    if (weLandline.isEmpty || wePassword.isEmpty) return;
+    if (!_we.signedIn) {
+      await weSignInAgain();
+      return;
+    }
     try {
       await _weRead();
+    } on WeError catch (e) {
+      if (e.expired) {
+        _we.restore({});
+        await weSignInAgain();
+        return;
+      }
+      weError = '$e';
+      notifyListeners();
     } catch (e) {
       weError = '$e';
       notifyListeners();
@@ -803,6 +859,9 @@ class MadarController extends ChangeNotifier {
     _we.restore({});
     weQuota = null;
     weError = null;
+    wePassword = '';
+    weCaptcha = null;
+    weNeedsCaptcha = false;
     _saveToDisk();
     notifyListeners();
   }
@@ -850,6 +909,44 @@ class MadarController extends ChangeNotifier {
   HuaweiOntDriver? _live;
   bool _polling = false;
   int _ticks = 0;
+
+  Timer? _autoRefresh;
+  DateTime? _lastAutoRefresh;
+
+  /// A refresh in the background every two minutes, so the numbers move
+  /// without anyone pulling.
+  void startAutoRefresh() {
+    _autoRefresh?.cancel();
+    _autoRefresh = Timer.periodic(
+      const Duration(minutes: 2),
+      (_) => unawaited(refreshEverything()),
+    );
+  }
+
+  void stopAutoRefresh() {
+    _autoRefresh?.cancel();
+    _autoRefresh = null;
+  }
+
+  /// Reads the router and the WE package together.
+  Future<void> refreshEverything() async {
+    if (!registered || isRefreshing || isConnecting) return;
+    _lastAutoRefresh = DateTime.now();
+    await refreshWe();
+    try {
+      await refreshRouterData();
+    } catch (_) {
+      // The router read reports its own error in the UI.
+    }
+  }
+
+  /// Called when a tab comes back into view; skips the call if the last one
+  /// was less than twenty seconds ago.
+  Future<void> refreshOnFocus() async {
+    final last = _lastAutoRefresh;
+    if (last != null && DateTime.now().difference(last).inSeconds < 20) return;
+    await refreshEverything();
+  }
 
   void _startMonitor() {
     if (driverId != 'huawei-ont' || _monitor != null) return;
@@ -1302,7 +1399,8 @@ class MadarController extends ChangeNotifier {
   }
 
   String exportBackupJson() {
-    final json = const JsonEncoder.withIndent('  ').convert(_toJson());
+    final map = _toJson()..remove('wePassword');
+    final json = const JsonEncoder.withIndent('  ').convert(map);
     _log('تم إنشاء نسخة احتياطية كاملة لإعدادات مدَار.', EventSeverity.success);
     _saveToDisk();
     notifyListeners();
@@ -1360,6 +1458,7 @@ class MadarController extends ChangeNotifier {
     'weSession': _we.session,
     'weQuota': weQuota?.toJson(),
     'weLandline': weLandline,
+    'wePassword': wePassword,
     'bundleGB': bundleGB,
     'bundleUsedGB': bundleUsedGB,
     'renewDay': renewDay,
@@ -1417,6 +1516,7 @@ class MadarController extends ChangeNotifier {
       customKinds = Map<String, String>.from((map['customKinds'] as Map?) ?? {});
       hiddenMacs = Set<String>.from((map['hiddenMacs'] as List?) ?? const []);
       weLandline = (map['weLandline'] as String?) ?? '';
+      wePassword = (map['wePassword'] as String?) ?? '';
       _we.restore(Map<String, dynamic>.from((map['weSession'] as Map?) ?? {}));
       if (map['weQuota'] is Map) {
         weQuota = WeQuota.fromJson(Map<String, dynamic>.from(map['weQuota'] as Map));
@@ -1473,7 +1573,10 @@ class MadarController extends ChangeNotifier {
       loaded = true;
       expireGuestIfNeeded();
       notifyListeners();
-      if (registered) refreshRouterData();
+      if (registered) {
+        startAutoRefresh();
+        refreshRouterData();
+      }
       unawaited(refreshWe());
     } catch (_) {
       loaded = true;

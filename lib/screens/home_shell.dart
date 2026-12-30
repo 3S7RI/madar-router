@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -13,7 +14,6 @@ import 'analytics_screen.dart';
 import 'dashboard_screen.dart';
 import 'devices_screen.dart';
 import 'network_screen.dart';
-import 'security_screen.dart';
 import 'settings_screen.dart';
 
 class HomeShell extends StatefulWidget {
@@ -24,9 +24,32 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> {
+class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int _tabIndex = 0;
   int _networkSubTab = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    // A tab that comes back into view reads the router and WE again.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => unawaited(widget.controller.refreshOnFocus()),
+    );
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(widget.controller.refreshOnFocus());
+    }
+  }
 
   void _navigate(int tabIndex, {int? networkSubTab}) {
     setState(() {
@@ -34,6 +57,7 @@ class _HomeShellState extends State<HomeShell> {
       _tabIndex = tabIndex.clamp(0, 4);
       if (networkSubTab != null) _networkSubTab = networkSubTab;
     });
+    unawaited(widget.controller.refreshOnFocus());
   }
 
   @override
@@ -91,7 +115,7 @@ class _HomeShellState extends State<HomeShell> {
                 extended: true,
                 minExtendedWidth: 200,
                 selectedIndex: _tabIndex,
-                onDestinationSelected: (i) => setState(() => _tabIndex = i),
+                onDestinationSelected: _navigate,
                 destinations: [
                   for (var i = 0; i < tabs.length; i++)
                     NavigationRailDestination(
@@ -119,19 +143,36 @@ class _HomeShellState extends State<HomeShell> {
       ),
     );
 
-    final onHome = _tabIndex == 0;
     return Scaffold(
       backgroundColor: Colors.transparent,
-      extendBodyBehindAppBar: onHome,
       appBar: AppBar(
-        backgroundColor: onHome ? Colors.transparent : null,
+        backgroundColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
+        toolbarHeight: 76,
         titleSpacing: 16,
+        flexibleSpace: ClipRect(
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+            child: Container(
+              decoration: BoxDecoration(
+                color: c.style.isDark
+                    ? Colors.black.withValues(alpha: 0.30)
+                    : Colors.white.withValues(alpha: 0.55),
+                border: Border(
+                  bottom: BorderSide(
+                    color: c.style.ink.withValues(alpha: 0.10),
+                    width: 0.8,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
         title: Row(
           children: [
-            MadarLockup(width: 88, color: scheme.onSurface),
-            const SizedBox(width: 10),
+            MadarLockup(width: 74, color: scheme.onSurface),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -158,22 +199,38 @@ class _HomeShellState extends State<HomeShell> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              fontSize: 10.5,
+                              fontSize: 10,
                               fontWeight: FontWeight.w700,
                               color: MadarColors.success,
                             ),
                           ),
                         ),
                       ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          c.routerModel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: scheme.onSurface.withValues(alpha: 0.85),
+                          ),
+                        ),
+                      ),
                     ],
                   ),
+                  const SizedBox(height: 2),
                   Text(
-                    '${c.routerModel} • ${c.routerHost}',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurface.withValues(alpha: 0.65),
-                      fontSize: 11.5,
-                    ),
+                    c.routerHost,
+                    textDirection: TextDirection.ltr,
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurface.withValues(alpha: 0.6),
+                      fontSize: 10.5,
+                    ),
                   ),
                 ],
               ),
@@ -182,7 +239,19 @@ class _HomeShellState extends State<HomeShell> {
         ),
         actions: [
           IconButton(
+            tooltip: 'الوضع الليلي / النهاري',
+            visualDensity: VisualDensity.compact,
+            onPressed: c.toggleTheme,
+            icon: Icon(
+              c.isDarkMode
+                  ? Icons.light_mode_outlined
+                  : Icons.dark_mode_outlined,
+              size: 20,
+            ),
+          ),
+          IconButton(
             tooltip: 'مركز النشاط',
+            visualDensity: VisualDensity.compact,
             onPressed: () => Navigator.push(
               context,
               MaterialPageRoute(
@@ -192,21 +261,12 @@ class _HomeShellState extends State<HomeShell> {
             icon: Badge(
               isLabelVisible: intrudersCount > 0,
               label: Text('$intrudersCount'),
-              child: const Icon(Icons.notifications_none_rounded),
+              child: const Icon(Icons.notifications_none_rounded, size: 20),
             ),
-          ),
-          IconButton(
-            tooltip: 'مركز الحماية',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => SecurityScreen(controller: c),
-              ),
-            ),
-            icon: const Icon(Icons.shield_outlined),
           ),
           IconButton(
             tooltip: 'تحديث القراءة',
+            visualDensity: VisualDensity.compact,
             onPressed: c.isRefreshing
                 ? null
                 : () async {
@@ -226,25 +286,11 @@ class _HomeShellState extends State<HomeShell> {
                   },
             icon: c.isRefreshing
                 ? const SizedBox(
-                    width: 18,
-                    height: 18,
+                    width: 16,
+                    height: 16,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Icon(Icons.refresh_rounded),
-          ),
-          IconButton(
-            tooltip: 'تبديل الوضع الليلي / النهاري',
-            onPressed: c.toggleTheme,
-            icon: Icon(
-              c.isDarkMode
-                  ? Icons.light_mode_outlined
-                  : Icons.dark_mode_outlined,
-            ),
-          ),
-          IconButton(
-            tooltip: 'إعادة تشغيل الراوتر',
-            onPressed: () => _showRebootDialog(context),
-            icon: const Icon(Icons.restart_alt_rounded),
+                : const Icon(Icons.refresh_rounded, size: 20),
           ),
         ],
       ),
@@ -264,41 +310,12 @@ class _HomeShellState extends State<HomeShell> {
                   Icons.tune_rounded,
                 ],
                 active: _tabIndex,
-                onTap: (i) => setState(() => _tabIndex = i),
+                onTap: _navigate,
                 badges: {if (intrudersCount > 0) 1: intrudersCount},
               ),
             ),
     );
   }
 
-  void _showRebootDialog(BuildContext context) {
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('إعادة تشغيل الراوتر؟'),
-        content: const Text(
-          'سيتم فصل الإنترنت لمدة 45 ثانية تقريباً ثم يعود تلقائياً بنفس الإعدادات الحالية.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('إلغاء'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: MadarColors.warning,
-              foregroundColor: Colors.black,
-            ),
-            onPressed: () {
-              Navigator.pop(ctx);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('لسه مش مدعوم، اعمله من صفحة الراوتر')),
-              );
-            },
-            child: const Text('تأكيد'),
-          ),
-        ],
-      ),
-    );
-  }
+
 }

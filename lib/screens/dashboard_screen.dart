@@ -1,10 +1,7 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 
-import '../core/app_strings.dart';
-import '../core/qr_crypto.dart';
 import '../models/network_models.dart';
-import 'guest_qr_screen.dart';
+import 'activity_screen.dart';
 import 'network_map_screen.dart';
 import 'security_screen.dart';
 import '../state/madar_controller.dart';
@@ -116,7 +113,7 @@ class DashboardScreen extends StatelessWidget {
             icon: Icons.smartphone_rounded,
             color: style.accentSoft,
             label: 'الأجهزة',
-            value: '${controller.activeDevices.length}',
+            value: '${controller.allDevices.length}',
             onTap: () => onNavigate(1),
           ),
           _divider(style),
@@ -221,28 +218,13 @@ class DashboardScreen extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 12),
-              InkWell(
-                onTap: () => _showQrSheet(context),
-                borderRadius: BorderRadius.circular(22),
-                child: Glass(
-                style: style,
-                radius: 22,
-                padding: EdgeInsets.zero,
-                child: SizedBox(
-                  width: 42,
-                  height: 42,
-                  child: Icon(Icons.qr_code_2_rounded, size: 20, color: style.ink),
-                ),
-              ),
-              ),
             ],
           );
 
           final quickRow = Row(
             children: [
-              _quick(style, Icons.qr_code_2_rounded, 'مشاركة QR',
-                  () => _showQrSheet(context)),
+              _quick(style, Icons.forum_outlined, 'مركز النشاط',
+                  () => _push(context, ActivityScreen(controller: controller))),
               const SizedBox(width: 10),
               _quick(style, Icons.monitor_heart_outlined, 'دكتور الخط',
                   () => onNavigate(2, networkSubTab: 2)),
@@ -268,7 +250,7 @@ class DashboardScreen extends StatelessWidget {
           ];
 
           return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 60, 16, 130),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),
             children: [
               headerRow,
               const SizedBox(height: 14),
@@ -504,101 +486,6 @@ class DashboardScreen extends StatelessWidget {
             child: const Text('حفظ'),
           ),
         ],
-      ),
-    );
-  }
-
-  void _showQrSheet(BuildContext context) {
-    if (!controller.wifi.guestEnabled && controller.wifi.pass24.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('ضيف باسورد الواي فاي من شاشة الشبكة الأول'),
-        ),
-      );
-      return;
-    }
-    final ssid = controller.wifi.guestEnabled
-        ? controller.wifi.guestSsid
-        : controller.wifi.ssid24;
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                S(controller.language).encryptedQr,
-                style: Theme.of(ctx).textTheme.titleMedium
-                    ?.copyWith(fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(
-                    controller.palette.cardRadius,
-                  ),
-                ),
-                child: QrImageView(
-                  data: MadarQrCrypto.encode(
-                    ssid: ssid,
-                    password: controller.wifi.guestEnabled
-                        ? controller.wifi.guestPass
-                        : controller.wifi.pass24,
-                  ),
-                  size: 190,
-                  backgroundColor: Colors.white,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                ssid,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 15,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                S(controller.language).t(
-                  'كاميرا عادية هتشوف نص مشفر بس، الباسورد مش بيظهر. يفتح بتطبيق مدَار فقط.',
-                  'A normal camera sees only encrypted text; the password never shows.',
-                ),
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12),
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => GuestQrScreen(controller: controller),
-                      ),
-                    );
-                  },
-                  icon: const Icon(Icons.timer_outlined),
-                  label: Text(S(controller.language).guestQr),
-                ),
-              ),
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: const Text('تم'),
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

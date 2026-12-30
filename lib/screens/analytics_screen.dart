@@ -27,7 +27,7 @@ class AnalyticsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final f = _forecast;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),
       children: [
         _hero(context, f),
         const SizedBox(height: 12),

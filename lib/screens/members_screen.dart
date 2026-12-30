@@ -24,7 +24,7 @@ class MembersScreen extends StatelessWidget {
     final overAllocated = allocated > controller.planGB;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),
       children: [
         Card(
           child: Padding(

@@ -18,7 +18,7 @@ class SettingsScreen extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final s = S(c.language);
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 110),
       children: [
         Row(
           children: [

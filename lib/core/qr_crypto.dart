@@ -61,8 +61,9 @@ class MadarQrCrypto {
       final plain = [for (var i = 0; i < cipher.length; i++) cipher[i] ^ ks[i]];
       final map = jsonDecode(utf8.decode(plain)) as Map<String, dynamic>;
       final exp = map['exp'] as int?;
-      if (exp != null && DateTime.now().millisecondsSinceEpoch > exp)
+      if (exp != null && DateTime.now().millisecondsSinceEpoch > exp) {
         return null;
+      }
       return map;
     } catch (_) {
       return null;

@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/app_strings.dart';
 import '../state/madar_controller.dart';
+import '../theme/madar_styles.dart';
+import '../widgets/glass.dart';
 import '../widgets/madar_lockup.dart';
 
 /// First-launch gate: register your real network before the app shows
@@ -55,112 +57,324 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     });
   }
 
+  Widget _label(String text, MadarStyle style) => Padding(
+        padding: const EdgeInsets.only(bottom: 6, right: 2),
+        child: Text(
+          text,
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+            color: style.muted,
+          ),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
-    final s = S(widget.controller.language);
+    final c = widget.controller;
+    final s = S(c.language);
+    final style = c.style;
+    final radius = BorderRadius.circular(16);
+
+    InputDecoration field(String hint, IconData icon) => InputDecoration(
+          hintText: hint,
+          hintStyle: TextStyle(fontSize: 13.5, color: style.muted),
+          filled: true,
+          fillColor: style.isDark
+              ? Colors.white.withValues(alpha: 0.06)
+              : Colors.black.withValues(alpha: 0.04),
+          prefixIcon: Icon(icon, size: 19, color: style.muted),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+          border: OutlineInputBorder(
+            borderRadius: radius,
+            borderSide: BorderSide(color: style.ink.withValues(alpha: 0.12)),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: radius,
+            borderSide: BorderSide(color: style.ink.withValues(alpha: 0.12)),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: radius,
+            borderSide: BorderSide(color: style.accent, width: 1.4),
+          ),
+        );
+
     return Scaffold(
-      body: SafeArea(
+      backgroundColor: Colors.transparent,
+      body: GlassGround(
+      style: style,
+      child: SafeArea(
         child: Center(
-          child: ListView(
-            shrinkWrap: true,
-            padding: const EdgeInsets.all(24),
-            children: [
-              Center(
-                child: MadarLockup(
-                  width: 240,
-                  color: Theme.of(context).colorScheme.onSurface,
-                ),
-              ),
-              const SizedBox(height: 20),
-              Text(
-                s.t('سجّل شبكتك', 'Register your network'),
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                s.t(
-                  'اتصل بواي فاي البيت، ومدار هيعرف نوع الراوتر لوحده',
-                  'Join your home Wi-Fi and Madar will detect the router',
-                ),
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-              const SizedBox(height: 28),
-              TextField(
-                controller: _ssid,
-                enabled: !_busy,
-                textInputAction: TextInputAction.next,
-                decoration: InputDecoration(
-                  labelText: s.t('اسم الشبكة', 'Network name'),
-                  helperText: s.t(
-                    'على ضهر الراوتر جنب SSID',
-                    'Next to SSID on the router label',
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 28, 20, 28),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: MadarLockup(width: 210, color: style.ink),
                   ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  prefixIcon: const Icon(Icons.wifi_rounded),
-                ),
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: _pass,
-                enabled: !_busy,
-                obscureText: !_show,
-                autocorrect: false,
-                enableSuggestions: false,
-                onSubmitted: (_) => _submit(),
-                decoration: InputDecoration(
-                  labelText: s.t('باسورد الراوتر', 'Router password'),
-                  helperText: s.t(
-                    'اللي جنب Password على ضهر الراوتر، مش WLAN Key',
-                    'The one next to Password, not WLAN Key',
-                  ),
-                  helperMaxLines: 2,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  prefixIcon: const Icon(Icons.lock_outline_rounded),
-                  suffixIcon: IconButton(
-                    onPressed: () => setState(() => _show = !_show),
-                    icon: Icon(
-                      _show
-                          ? Icons.visibility_off_outlined
-                          : Icons.visibility_outlined,
+                  const SizedBox(height: 22),
+                  Text(
+                    s.t('أهلاً بيك في مدار', 'Welcome to Madar'),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 25,
+                      height: 1.25,
+                      fontWeight: FontWeight.w800,
+                      color: style.ink,
                     ),
                   ),
-                ),
-              ),
-              if (_error != null) ...[
-                const SizedBox(height: 12),
-                Text(_error!, style: const TextStyle(color: Colors.red)),
-                TextButton(
-                  onPressed: _busy ? null : () => _submit(saveAnyway: true),
-                  child: Text(s.t('احفظ على أي حال', 'Save anyway')),
-                ),
-              ],
-              const SizedBox(height: 24),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(52),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
+                  const SizedBox(height: 8),
+                  Text(
+                    s.t(
+                      'خطوتين ونشوف الباقة والأجهزة من الراوتر نفسه',
+                      'Two steps and your plan and devices show up from the router itself',
+                    ),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.5,
+                      color: style.muted,
+                    ),
                   ),
-                ),
-                onPressed: _busy ? null : () => _submit(),
-                child: _busy
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Text(s.t('متابعة', 'Continue')),
+                  const SizedBox(height: 22),
+                  Glass(
+                    style: style,
+                    radius: 24,
+                    padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            _StepDot(style: style, n: '1', done: true),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                s.t(
+                                  'اتصل بواي فاي البيت من الموبايل',
+                                  'Join your home Wi-Fi on the phone',
+                                ),
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: style.ink,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        Row(
+                          children: [
+                            _StepDot(style: style, n: '2', done: false),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                s.t(
+                                  'اكتب بيانات الشبكة',
+                                  'Enter the network details',
+                                ),
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: style.ink,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        _label(s.t('اسم الشبكة', 'Network name'), style),
+                        TextField(
+                          controller: _ssid,
+                          enabled: !_busy,
+                          textInputAction: TextInputAction.next,
+                          style: TextStyle(fontSize: 14, color: style.ink),
+                          decoration: field('WE_5G_1234', Icons.wifi_rounded),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          s.t(
+                            'الاسم اللي بتشوفه في قايمة الواي فاي على الموبايل',
+                            'The name you see in the Wi-Fi list on the phone',
+                          ),
+                          style: TextStyle(fontSize: 11.5, color: style.muted),
+                        ),
+                        const SizedBox(height: 14),
+                        _label(s.t('باسورد الراوتر', 'Router password'), style),
+                        TextField(
+                          controller: _pass,
+                          enabled: !_busy,
+                          obscureText: !_show,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          style: TextStyle(fontSize: 14, color: style.ink),
+                          onSubmitted: (_) => _submit(),
+                          decoration: field(
+                            '••••••••',
+                            Icons.lock_outline_rounded,
+                          ).copyWith(
+                            suffixIcon: IconButton(
+                              onPressed: () => setState(() => _show = !_show),
+                              icon: Icon(
+                                _show
+                                    ? Icons.visibility_off_outlined
+                                    : Icons.visibility_outlined,
+                                size: 19,
+                                color: style.muted,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          s.t(
+                            'الباسورد اللي بيطلبه الراوتر وقت الدخول على إعداداته',
+                            'The password the router asks for when you open its settings',
+                          ),
+                          style: TextStyle(fontSize: 11.5, color: style.muted),
+                        ),
+                        if (_error != null) ...[
+                          const SizedBox(height: 14),
+                          Container(
+                            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                            decoration: BoxDecoration(
+                              color: style.danger.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: style.danger.withValues(alpha: 0.35),
+                              ),
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(
+                                  Icons.error_outline_rounded,
+                                  size: 17,
+                                  color: style.danger,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    _error!,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      height: 1.4,
+                                      color: style.danger,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: TextButton(
+                              onPressed:
+                                  _busy ? null : () => _submit(saveAnyway: true),
+                              child: Text(
+                                s.t('احفظ على أي حال', 'Save anyway'),
+                                style: TextStyle(fontSize: 12.5),
+                              ),
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 18),
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: style.accent,
+                            foregroundColor: Colors.white,
+                            minimumSize: const Size.fromHeight(50),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          onPressed: _busy ? null : () => _submit(),
+                          child: _busy
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : Text(
+                                  s.t('متابعة', 'Continue'),
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.lock_outline_rounded,
+                          size: 14, color: style.muted),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          s.t(
+                            'بياناتك بتفضل على جهازك، ومدار مش بيبعت حاجة لأي حد',
+                            'Your details stay on your device; Madar sends them nowhere',
+                          ),
+                          style: TextStyle(fontSize: 11.5, color: style.muted),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
+      ),
     );
   }
+}
+
+/// The little numbered circle next to each onboarding step.
+class _StepDot extends StatelessWidget {
+  const _StepDot({required this.style, required this.n, required this.done});
+  final MadarStyle style;
+  final String n;
+  final bool done;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 24,
+        height: 24,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: done
+              ? style.accent.withValues(alpha: 0.18)
+              : style.ink.withValues(alpha: 0.08),
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: done
+                ? style.accent.withValues(alpha: 0.5)
+                : style.ink.withValues(alpha: 0.15),
+          ),
+        ),
+        child: done
+            ? Icon(Icons.check_rounded, size: 14, color: style.accent)
+            : Text(
+                n,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                  color: style.muted,
+                ),
+              ),
+      );
 }

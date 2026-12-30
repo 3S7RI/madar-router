@@ -65,7 +65,7 @@ class SecurityScreen extends StatelessWidget {
       body: ThemedBackground(
         palette: c.palette,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),
           children: [
             _hero(context),
             const SizedBox(height: 12),

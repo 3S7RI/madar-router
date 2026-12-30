@@ -8,6 +8,7 @@ import '../drivers/router_driver.dart';
 import '../models/network_models.dart';
 import '../state/madar_controller.dart';
 import '../theme/madar_theme.dart';
+import 'guest_qr_screen.dart';
 
 class NetworkScreen extends StatefulWidget {
   const NetworkScreen({
@@ -72,7 +73,7 @@ class _NetworkScreenState extends State<NetworkScreen> {
       'الراوتر',
     ];
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),
       children: [
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -275,28 +276,63 @@ class _NetworkScreenState extends State<NetworkScreen> {
                     setState(() {});
                   },
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 4),
+                Text(
+                  'امسح الكود بكاميرا مدار وانت داخل تلقائي',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
+                  ),
+                ),
+                const SizedBox(height: 12),
                 Container(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
                     color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(20),
                   ),
                   child: QrImageView(
                     data: MadarQrCrypto.encode(
                       ssid: w.guestEnabled ? w.guestSsid : w.ssid24,
                       password: w.guestEnabled ? w.guestPass : w.pass24,
                     ),
-                    size: 164,
+                    size: 196,
                     backgroundColor: Colors.white,
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
                 Text(
-                  'كود QR حقيقي لشبكة ${w.guestEnabled ? w.guestSsid : w.ssid24}',
-                  style: const TextStyle(fontSize: 12),
+                  w.guestEnabled ? w.guestSsid : w.ssid24,
+                  textDirection: TextDirection.ltr,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'كاميرا عادية هتشوف نص مشفر بس، الباسورد مش بيظهر. يفتح بتطبيق مدَار فقط.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 11.5),
                 ),
                 const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => GuestQrScreen(controller: c),
+                          ),
+                        ),
+                        icon: const Icon(Icons.timer_outlined, size: 18),
+                        label: const Text('كود الضيف المؤقت'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton(

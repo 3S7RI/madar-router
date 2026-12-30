@@ -34,7 +34,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
       body: ThemedBackground(
         palette: p,
         child: ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),
       children: [
         _statusCard(context),
         const SizedBox(height: 12),

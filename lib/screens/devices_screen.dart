@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../models/network_models.dart';
 import '../state/madar_controller.dart';
 import '../theme/madar_theme.dart';
 import '../widgets/device_sheet.dart';
@@ -46,7 +45,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
     final offlineCount = c.devices.where((d) => !d.online && !d.blocked).length;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),
       children: [
         Card(
           child: Padding(

@@ -53,15 +53,7 @@ class _MadarAppState extends State<MadarApp> {
                   palette: controller.palette,
                   child: HomeShell(controller: controller),
                 )
-              : ColoredBox(
-                  color: Theme.of(context).scaffoldBackgroundColor,
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 560),
-                      child: OnboardingScreen(controller: controller),
-                    ),
-                  ),
-                ),
+              : OnboardingScreen(controller: controller),
         );
       },
     );

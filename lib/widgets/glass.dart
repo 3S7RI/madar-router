@@ -377,10 +377,11 @@ class GlassBar extends StatelessWidget {
             ),
           ),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
+              // Every icon gets the same share of the bar, so nothing can
+              // drift into its neighbour on a narrow phone.
               for (var i = 0; i < items.length; i++)
-                _item(i, items[i]),
+                Expanded(child: _item(i, items[i])),
             ],
           ),
         ),
@@ -403,7 +404,6 @@ class GlassBar extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: () => onTap(i),
         child: SizedBox(
-          width: 56,
           height: 64,
           child: Center(
             child: Container(
