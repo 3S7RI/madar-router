@@ -942,16 +942,7 @@ class _NetworkScreenState extends State<NetworkScreen> {
                   foregroundColor: MadarColors.error,
                   side: const BorderSide(color: MadarColors.error),
                 ),
-                onPressed: () async {
-                  await c.resetAll();
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('تمت إعادة تعيين البيانات التجريبية'),
-                      ),
-                    );
-                  }
-                },
+                onPressed: () => _resetInTwoSteps(context, c),
                 icon: const Icon(Icons.restore_rounded, size: 18),
                 label: const Text('إعادة التعيين'),
               ),
@@ -959,6 +950,73 @@ class _NetworkScreenState extends State<NetworkScreen> {
           ],
         ),
       ],
+    );
+  }
+
+
+  /// Wiping the app is two steps: what will go, then a last question. The
+  /// first tap never commits anything.
+  Future<void> _resetInTwoSteps(
+    BuildContext context,
+    MadarController c,
+  ) async {
+    final first = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('إعادة تعيين مدار'),
+        content: const Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('هيتم مسح الحاجات دي من الجهاز:'),
+            SizedBox(height: 8),
+            Text('• بيانات الراوتر والباقة'),
+            Text('• الأجهزة والأسماء والحصص'),
+            Text('• جدول الأتمتة وسجل الأحداث'),
+            SizedBox(height: 10),
+            Text('مش هيتم لمس أي حاجة على الراوتر نفسه.'),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('متابعة'),
+          ),
+        ],
+      ),
+    );
+    if (first != true || !context.mounted) return;
+
+    final second = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تأكيد أخير'),
+        content: const Text(
+          'مفيش رجوع بعد الخطوة دي. تحب نمسح كل حاجة ونرجع من الأول؟',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('لا، خلاص'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: MadarColors.error),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('امسح كل حاجة'),
+          ),
+        ],
+      ),
+    );
+    if (second != true) return;
+
+    await c.resetAll();
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('تمت إعادة التعيين')),
     );
   }
 

@@ -79,6 +79,16 @@ flutter:
   assets:
     - assets/intro/madar_intro.mp4
 
+  # The wordmark is drawn from these two faces in the home header; the film
+  # carries its own artwork. Licences sit next to the files.
+  fonts:
+    - family: ElMessiri
+      fonts:
+        - asset: assets/fonts/ElMessiri-Variable.ttf
+    - family: Outfit
+      fonts:
+        - asset: assets/fonts/Outfit-Variable.ttf
+
   # To add custom fonts to your application, add a fonts section here,
   # in this "flutter" section. Each entry in this list should have a
   # "family" key with the font family name, and a "fonts" key with a

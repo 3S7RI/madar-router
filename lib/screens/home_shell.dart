@@ -7,7 +7,7 @@ import '../state/madar_controller.dart';
 import '../core/app_strings.dart';
 import '../theme/madar_theme.dart';
 import '../widgets/glass.dart';
-import '../widgets/madar_logo.dart';
+import '../widgets/madar_lockup.dart';
 import '../widgets/update_banner.dart';
 import 'activity_screen.dart';
 import 'analytics_screen.dart';
@@ -171,7 +171,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         ),
         title: Row(
           children: [
-            const MadarLogo(size: 36, radius: 10),
+            MadarLockup(width: 78, color: scheme.onSurface),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
@@ -180,15 +180,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                 children: [
                   Row(
                     children: [
-                      Text(
-                        'مدَار',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 15,
-                          color: scheme.onSurface,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
                       Flexible(
                         child: Container(
                           padding: const EdgeInsets.symmetric(
