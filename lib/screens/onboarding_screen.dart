@@ -18,14 +18,29 @@ class OnboardingScreen extends StatefulWidget {
 class _OnboardingScreenState extends State<OnboardingScreen> {
   final _ssid = TextEditingController();
   final _pass = TextEditingController();
+  final _weLine = TextEditingController();
+  final _wePass = TextEditingController();
   bool _busy = false;
   bool _show = false;
+  bool _showWe = false;
   String? _error;
+
+  /// 0 = the router details, 1 = the WE package details. Setup is finished
+  /// only after step 2, and neither step is filled in from saved credentials.
+  int _step = 0;
+
+  bool get _detailsReady =>
+      _ssid.text.trim().isNotEmpty && _pass.text.isNotEmpty;
+
+  bool get _weReady =>
+      _weLine.text.trim().isNotEmpty && _wePass.text.isNotEmpty;
 
   @override
   void dispose() {
     _ssid.dispose();
     _pass.dispose();
+    _weLine.dispose();
+    _wePass.dispose();
     super.dispose();
   }
 
@@ -50,6 +65,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       password: _pass.text,
       saveAnyway: saveAnyway,
     );
+    if (r.ok || saveAnyway) {
+      await widget.controller.saveWeDetails(_weLine.text, _wePass.text);
+    }
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -133,8 +151,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   const SizedBox(height: 8),
                   Text(
                     s.t(
-                      'خطوتين ونشوف الباقة والأجهزة من الراوتر نفسه',
-                      'Two steps and your plan and devices show up from the router itself',
+                      'خطوتين: بيانات الراوتر، وبعدها بيانات باقة WE',
+                      'Two steps: the router details, then your WE package',
                     ),
                     textAlign: TextAlign.center,
                     style: TextStyle(
@@ -151,23 +169,63 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(
-                          s.t(
-                            'اتصل بواي فاي البيت من الموبايل',
-                            'Join your home Wi-Fi on the phone',
-                          ),
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: style.ink,
-                          ),
+                        Row(
+                          children: [
+                            _StepDot(
+                              style: style,
+                              n: '1',
+                              done: _step > 0,
+                              current: _step == 0,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                s.t(
+                                  'بيانات الراوتر',
+                                  'Router details',
+                                ),
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: style.ink,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        Row(
+                          children: [
+                            _StepDot(
+                              style: style,
+                              n: '2',
+                              done: false,
+                              current: _step == 1,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                s.t(
+                                  'بيانات باقة WE',
+                                  'WE package details',
+                                ),
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: style.ink,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                         const SizedBox(height: 14),
+                        if (_step == 0) ...[
                         _label(s.t('اسم الشبكة', 'Network name'), style),
                         TextField(
                           controller: _ssid,
                           enabled: !_busy,
                           textInputAction: TextInputAction.next,
+                          onChanged: (_) => setState(() {}),
                           style: TextStyle(fontSize: 14, color: style.ink),
                           decoration: field('WE_5G_1234', Icons.wifi_rounded),
                         ),
@@ -187,8 +245,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           obscureText: !_show,
                           autocorrect: false,
                           enableSuggestions: false,
+                          onChanged: (_) => setState(() {}),
                           style: TextStyle(fontSize: 14, color: style.ink),
-                          onSubmitted: (_) => _submit(),
+
                           decoration: field(
                             '••••••••',
                             Icons.lock_outline_rounded,
@@ -213,6 +272,97 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           ),
                           style: TextStyle(fontSize: 11.5, color: style.muted),
                         ),
+                        const SizedBox(height: 18),
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: style.accent,
+                            foregroundColor: Colors.white,
+                            minimumSize: const Size.fromHeight(50),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          onPressed: _detailsReady
+                              ? () => setState(() {
+                                    _step = 1;
+                                    _error = null;
+                                  })
+                              : null,
+                          child: Text(
+                            s.t('متابعة', 'Continue'),
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        ],
+                        if (_step == 1) ...[
+                        Text(
+                          s.t(
+                            'بيانات الباقة اللي بتقرأ منها: رقم الأرضي وباسورد حساب WE',
+                            'Your package details: the landline number and the WE account password',
+                          ),
+                          style: TextStyle(
+                            fontSize: 12,
+                            height: 1.5,
+                            color: style.muted,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        _label(s.t('رقم الأرضي', 'Landline number'), style),
+                        TextField(
+                          controller: _weLine,
+                          enabled: !_busy,
+                          keyboardType: TextInputType.phone,
+                          textInputAction: TextInputAction.next,
+                          onChanged: (_) => setState(() {}),
+                          style: TextStyle(fontSize: 14, color: style.ink),
+                          decoration: field('0223456789', Icons.phone_outlined),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          s.t(
+                            'الرقم اللي عليه الباقة',
+                            'The number the package is on',
+                          ),
+                          style: TextStyle(fontSize: 11.5, color: style.muted),
+                        ),
+                        const SizedBox(height: 14),
+                        _label(s.t('باسورد حساب WE', 'WE account password'), style),
+                        TextField(
+                          controller: _wePass,
+                          enabled: !_busy,
+                          obscureText: !_showWe,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          onChanged: (_) => setState(() {}),
+                          style: TextStyle(fontSize: 14, color: style.ink),
+                          decoration:
+                              field('••••••••', Icons.lock_outline_rounded)
+                                  .copyWith(
+                            suffixIcon: IconButton(
+                              onPressed: () =>
+                                  setState(() => _showWe = !_showWe),
+                              icon: Icon(
+                                _showWe
+                                    ? Icons.visibility_off_outlined
+                                    : Icons.visibility_outlined,
+                                size: 19,
+                                color: style.muted,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          s.t(
+                            'بيتحفظ على جهازك عشان مدار يحدّث الباقة لوحده',
+                            'Saved on your device so Madar can refresh the package itself',
+                          ),
+                          style: TextStyle(fontSize: 11.5, color: style.muted),
+                        ),
+                        ],
                         if (_error != null) ...[
                           const SizedBox(height: 14),
                           Container(
@@ -258,6 +408,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             ),
                           ),
                         ],
+                        if (_step == 1) ...[
                         const SizedBox(height: 18),
                         FilledButton(
                           style: FilledButton.styleFrom(
@@ -268,7 +419,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                               borderRadius: BorderRadius.circular(14),
                             ),
                           ),
-                          onPressed: _busy ? null : () => _submit(),
+                          onPressed: (_busy || !_weReady) ? null : () => _submit(),
                           child: _busy
                               ? const SizedBox(
                                   width: 18,
@@ -279,13 +430,30 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                   ),
                                 )
                               : Text(
-                                  s.t('متابعة', 'Continue'),
+                                  s.t('خلّص الإعداد', 'Finish setup'),
                                   style: const TextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),
                         ),
+                        const SizedBox(height: 2),
+                        TextButton(
+                          onPressed: _busy
+                              ? null
+                              : () => setState(() {
+                                    _step = 0;
+                                    _error = null;
+                                  }),
+                          child: Text(
+                            s.t(
+                              'رجوع لبيانات الراوتر',
+                              'Back to the router details',
+                            ),
+                            style: const TextStyle(fontSize: 12.5),
+                          ),
+                        ),
+                        ],
                       ],
                     ),
                   ),
@@ -316,4 +484,47 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       ),
     );
   }
+}
+
+/// The little numbered circle next to each onboarding step.
+class _StepDot extends StatelessWidget {
+  const _StepDot({
+    required this.style,
+    required this.n,
+    required this.done,
+    this.current = false,
+  });
+  final MadarStyle style;
+  final String n;
+  final bool done;
+  final bool current;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 24,
+        height: 24,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: done
+              ? style.accent.withValues(alpha: 0.18)
+              : style.ink.withValues(alpha: 0.08),
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: done || current
+                ? style.accent.withValues(alpha: current ? 0.9 : 0.5)
+                : style.ink.withValues(alpha: 0.15),
+            width: current ? 1.6 : 1,
+          ),
+        ),
+        child: done
+            ? Icon(Icons.check_rounded, size: 14, color: style.accent)
+            : Text(
+                n,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                  color: style.muted,
+                ),
+              ),
+      );
 }

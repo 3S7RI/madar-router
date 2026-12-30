@@ -778,6 +778,17 @@ class MadarController extends ChangeNotifier {
   Uint8List? weCaptcha;
   bool weNeedsCaptcha = false;
 
+  /// The WE account details collected in setup. Kept on the device so the
+  /// first package read and every refresh after it can sign in; no request
+  /// leaves the phone until a read actually runs.
+  Future<void> saveWeDetails(String landline, String password) async {
+    weLandline = landline.trim();
+    wePassword = password;
+    weError = null;
+    await _saveToDisk();
+    notifyListeners();
+  }
+
   Future<Uint8List?> weStart(String landline, String password) async {
     weLandline = landline.trim();
     wePassword = password;
