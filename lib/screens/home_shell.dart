@@ -83,12 +83,38 @@ class _HomeShellState extends State<HomeShell> {
       ],
     );
 
+    final body = wide
+        ? Row(
+            children: [
+              NavigationRail(
+                backgroundColor: Colors.transparent,
+                extended: true,
+                minExtendedWidth: 200,
+                selectedIndex: _tabIndex,
+                onDestinationSelected: (i) => setState(() => _tabIndex = i),
+                destinations: [
+                  for (var i = 0; i < tabs.length; i++)
+                    NavigationRailDestination(
+                      icon: icon(i, tabs[i].$1),
+                      selectedIcon: icon(i, tabs[i].$2),
+                      label: Text(tabs[i].$3),
+                    ),
+                ],
+              ),
+              VerticalDivider(
+                width: 1,
+                color: c.style.ink.withValues(alpha: 0.12),
+              ),
+              Expanded(child: pages),
+            ],
+          )
+        : pages;
     final content = GlassGround(
       style: c.style,
       child: Column(
         children: [
           const UpdateBanner(),
-          Expanded(child: pages),
+          Expanded(child: body),
         ],
       ),
     );
@@ -226,28 +252,7 @@ class _HomeShellState extends State<HomeShell> {
           ),
         ],
       ),
-      body: wide
-          ? Row(
-              children: [
-                NavigationRail(
-                  extended: true,
-                  minExtendedWidth: 200,
-                  selectedIndex: _tabIndex,
-                  onDestinationSelected: (i) => setState(() => _tabIndex = i),
-                  destinations: [
-                    for (var i = 0; i < tabs.length; i++)
-                      NavigationRailDestination(
-                        icon: icon(i, tabs[i].$1),
-                        selectedIcon: icon(i, tabs[i].$2),
-                        label: Text(tabs[i].$3),
-                      ),
-                  ],
-                ),
-                const VerticalDivider(width: 1),
-                Expanded(child: content),
-              ],
-            )
-          : content,
+      body: content,
       extendBody: true,
       bottomNavigationBar: wide
           ? null

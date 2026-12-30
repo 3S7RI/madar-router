@@ -5,6 +5,7 @@ import '../core/app_strings.dart';
 import '../core/qr_crypto.dart';
 import '../models/network_models.dart';
 import 'guest_qr_screen.dart';
+import 'network_map_screen.dart';
 import 'security_screen.dart';
 import '../state/madar_controller.dart';
 import '../theme/madar_styles.dart';
@@ -238,6 +239,22 @@ class DashboardScreen extends StatelessWidget {
             ],
           );
 
+          final quickRow = Row(
+            children: [
+              _quick(style, Icons.qr_code_2_rounded, 'مشاركة QR',
+                  () => _showQrSheet(context)),
+              const SizedBox(width: 10),
+              _quick(style, Icons.monitor_heart_outlined, 'دكتور الخط',
+                  () => onNavigate(2, networkSubTab: 2)),
+              const SizedBox(width: 10),
+              _quick(style, Icons.hub_rounded, 'خريطة الشبكة',
+                  () => _push(context, NetworkMapScreen(controller: controller))),
+              const SizedBox(width: 10),
+              _quick(style, Icons.shield_outlined, 'مركز الحماية',
+                  () => _push(context, SecurityScreen(controller: controller))),
+            ],
+          );
+
           final left = <Widget>[
             planCard,
             const SizedBox(height: 12),
@@ -255,7 +272,7 @@ class DashboardScreen extends StatelessWidget {
             children: [
               headerRow,
               const SizedBox(height: 14),
-              if (wide)
+              if (wide) ...[
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -263,8 +280,10 @@ class DashboardScreen extends StatelessWidget {
                     const SizedBox(width: 14),
                     Expanded(child: Column(children: right)),
                   ],
-                )
-              else ...[
+                ),
+                const SizedBox(height: 14),
+                quickRow,
+              ] else ...[
                 planCard,
                 const SizedBox(height: 12),
                 speedCard,
@@ -313,6 +332,41 @@ class DashboardScreen extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      );
+
+  Widget _quick(
+    MadarStyle style,
+    IconData icon,
+    String label,
+    VoidCallback onTap,
+  ) =>
+      Expanded(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(style.glassRadius),
+          child: Glass(
+            style: style,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+            child: Row(
+              children: [
+                Icon(icon, size: 18, color: style.accent),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: style.ink,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       );
 
