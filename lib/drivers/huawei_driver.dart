@@ -249,6 +249,55 @@ class HuaweiDriver extends RouterDriver {
     }
   }
 
+  static bool _truthy(dynamic v) =>
+      v == true || v == 1 || '$v' == '1' || '$v'.toLowerCase() == 'true';
+
+  bool _monitoring = false;
+
+  /// Reads only the WAN traffic counters and keeps the signed-in session open
+  /// between calls, so the speed can be measured every few seconds without
+  /// signing in again each time. Null when the router does not answer.
+  Future<(int, int)?> counters() async {
+    if (!_monitoring) {
+      final err = await _login();
+      if (err != null) throw Exception(err);
+      _monitoring = true;
+    }
+    for (final path in const [
+      '/api/ntwk/wan_st',
+      '/api/ntwk/wan?type=active',
+      '/api/ntwk/wan',
+    ]) {
+      final wan = await _getJson(path);
+      if (wan == null) continue;
+      final down = _findNum(wan, [
+        'bytesreceived',
+        'totalbytesreceived',
+        'rxbytes',
+        'downbytes',
+        'totaldownload',
+        'downloadbytes',
+      ])?.toInt();
+      final up = _findNum(wan, [
+        'bytessent',
+        'totalbytessent',
+        'txbytes',
+        'upbytes',
+        'totalupload',
+        'uploadbytes',
+      ])?.toInt();
+      if (down != null || up != null) return (down ?? 0, up ?? 0);
+    }
+    _monitoring = false;
+    return null;
+  }
+
+  @override
+  void dispose() {
+    _monitoring = false;
+    super.dispose();
+  }
+
   dynamic _value(Map<String, dynamic> map, List<String> keys) {
     for (final e in map.entries) {
       if (keys.contains(e.key.toLowerCase())) return e.value;
@@ -362,6 +411,8 @@ class HuaweiDriver extends RouterDriver {
     String? ssid;
     String? guestSsid;
     bool? guestEnabled;
+    bool? hidden24;
+    bool? enabled24;
     for (final path in const ['/api/ntwk/WlanBasic', '/api/ntwk/wlanbasic', '/api/ntwk/wlan_basic']) {
       final wlan = await _getJson(path);
       if (wlan == null) continue;
@@ -377,6 +428,14 @@ class HuaweiDriver extends RouterDriver {
           guestEnabled = enabled == true || enabled == 1 || '$enabled' == '1';
         } else {
           ssid ??= s.trim();
+          final adv = _value(m, [
+            'ssidadvertisementenabled',
+            'ssidadvertisement',
+            'ssidbroadcastenabled',
+          ]);
+          if (adv != null) hidden24 = !_truthy(adv);
+          final on = _value(m, ['enable', 'enabled', 'wlanenable']);
+          if (on != null) enabled24 = _truthy(on);
         }
       }
       if (ssid != null) break;
@@ -401,6 +460,8 @@ class HuaweiDriver extends RouterDriver {
       guestEnabled: guestEnabled,
       wanDownBytes: wanDown,
       wanUpBytes: wanUp,
+      hidden24: hidden24,
+      enabled24: enabled24,
       uptimeSeconds: uptime,
       errors: errors,
     );

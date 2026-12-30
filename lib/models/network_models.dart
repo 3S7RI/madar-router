@@ -249,8 +249,8 @@ class WifiSettings {
         enabled5: (json['enabled5'] as bool?) ?? true,
         maxClients: (json['maxClients'] as int?) ?? 16,
         guestEnabled: (json['guestEnabled'] as bool?) ?? false,
-        guestSsid: (json['guestSsid'] as String?) ?? 'Home_Guest',
-        guestPass: (json['guestPass'] as String?) ?? 'Welcome2026',
+        guestSsid: (json['guestSsid'] as String?) ?? '',
+        guestPass: (json['guestPass'] as String?) ?? '',
       );
 }
 
@@ -424,6 +424,8 @@ class RouterSnapshot {
     this.guestEnabled,
     this.wanDownBytes,
     this.wanUpBytes,
+    this.hidden24,
+    this.enabled24,
     this.uptimeSeconds,
     this.errors = const [],
   });
@@ -436,6 +438,11 @@ class RouterSnapshot {
   final bool? guestEnabled;
   final int? wanDownBytes;
   final int? wanUpBytes;
+
+  /// What the router itself says about its 2.4 GHz network. Null means the
+  /// router did not report it, which the UI shows as unknown, never as a guess.
+  final bool? hidden24;
+  final bool? enabled24;
   final int? uptimeSeconds;
   final List<String> errors;
 

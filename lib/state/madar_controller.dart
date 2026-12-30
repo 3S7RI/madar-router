@@ -12,6 +12,7 @@ import '../core/dns_presets.dart';
 import '../core/line_doctor.dart';
 import '../core/quota_engine.dart';
 import '../core/qr_crypto.dart';
+import '../drivers/huawei_driver.dart';
 import '../drivers/huawei_ont_driver.dart';
 import '../drivers/router_driver.dart';
 import '../models/network_models.dart';
@@ -32,12 +33,15 @@ class MadarController extends ChangeNotifier {
   }
 
   static const _storageKey = 'madar_app_state_v1';
-  final Random _rng = Random();
 
   // true only after a driver really reads these from the router.
   // No driver does yet, so the UI shows empty states.
   bool hasUsageReading = false;
   bool hasSpeedReading = false;
+
+  /// True only after the router itself reported its Wi-Fi settings. Until then
+  /// the Wi-Fi screen says the state is unknown instead of showing a default.
+  bool hasWifiReading = false;
   bool hasLineReading = false;
   bool hasDevicesReading = false;
   bool loginFailed = false;
@@ -48,8 +52,6 @@ class MadarController extends ChangeNotifier {
   LineStats? realLineStats;
   double? wanUsedGB; // bytes since router boot, if the router reports them
   int? _lastWanDownBytes;
-  int? _lastWanUpBytes;
-  DateTime? _lastCounterAt;
   double? liveDownMbps;
   double? liveUpMbps;
   static const _dataVersion = 2;
@@ -84,17 +86,13 @@ class MadarController extends ChangeNotifier {
   bool nightSaver = false;
   bool isConnecting = false;
   String? lastConnectionMessage;
-  bool weakLineSimulated = false;
 
   late WifiSettings wifi;
   String activeDnsId = 'family';
-  Map<String, int> dnsPings = {
-    'family': 34,
-    'adblock': 48,
-    'gaming': 27,
-    'security': 54,
-    'isp': 42,
-  };
+  /// Measured round trips to each resolver, in milliseconds. Empty until a
+  /// measurement actually runs; a resolver that does not answer stays absent
+  /// and the UI shows it as unmeasured instead of a made-up number.
+  Map<String, int> dnsPings = {};
 
   List<MemberProfile> members = [];
   List<NetworkDevice> devices = [];
@@ -155,31 +153,11 @@ class MadarController extends ChangeNotifier {
   double get totalAllocatedGB =>
       members.fold<double>(0, (s, m) => s + m.monthlyGB);
 
-  LineDiagnosis get lineDiagnosis {
-    if (realLineStats != null) return LineDoctor.diagnose(realLineStats!);
-    final stats = weakLineSimulated
-        ? const LineStats(
-            snrDown: 5.4,
-            snrUp: 5.8,
-            attenuationDown: 38.2,
-            attenuationUp: 21.4,
-            syncDownMbps: 14.5,
-            syncUpMbps: 1.8,
-            maxDownMbps: 22.0,
-            crcErrors: 842,
-            uptimeHours: 14,
-          )
-        : const LineStats(
-            snrDown: 16.2,
-            snrUp: 14.8,
-            attenuationDown: 12.4,
-            attenuationUp: 7.2,
-            syncDownMbps: 30.2,
-            syncUpMbps: 3.1,
-            maxDownMbps: 54.6,
-            crcErrors: 18,
-            uptimeHours: 158,
-          );
+  /// The line diagnosis, or null when the router has not reported line stats.
+  /// It is never guessed from a stand-in: no reading means no diagnosis.
+  LineDiagnosis? get lineDiagnosis {
+    final stats = realLineStats;
+    if (stats == null) return null;
     return LineDoctor.diagnose(stats);
   }
 
@@ -195,21 +173,23 @@ class MadarController extends ChangeNotifier {
       devices.where((d) => d.memberId == id).length;
 
   void _seedDefaults() {
+    // Nothing here is a stand-in for the router: every field starts empty and
+    // is filled only when the router itself reports it.
     wifi = WifiSettings(
-      ssid24: 'Home_Madar_2.4G',
-      pass24: 'Madar@2026!',
-      channel24: '6',
+      ssid24: '',
+      pass24: '',
+      channel24: '',
       hidden24: false,
-      enabled24: true,
-      ssid5: 'Home_Madar_5G',
-      pass5: 'Madar5G#2026',
-      channel5: '36',
+      enabled24: false,
+      ssid5: '',
+      pass5: '',
+      channel5: '',
       hidden5: false,
-      enabled5: true,
+      enabled5: false,
       maxClients: 16,
       guestEnabled: false,
-      guestSsid: 'Home_Guest',
-      guestPass: 'Welcome2026',
+      guestSsid: '',
+      guestPass: '',
     );
 
     members = [
@@ -917,7 +897,8 @@ class MadarController extends ChangeNotifier {
   // ---- live speed
 
   Timer? _monitor;
-  HuaweiOntDriver? _live;
+  HuaweiOntDriver? _liveOnt;
+  HuaweiDriver? _liveApi;
   bool _polling = false;
   int _ticks = 0;
 
@@ -960,16 +941,21 @@ class MadarController extends ChangeNotifier {
   }
 
   void _startMonitor() {
-    if (driverId != 'huawei-ont' || _monitor != null) return;
-    _monitor = Timer.periodic(const Duration(seconds: 3), (_) => _poll());
+    if (_monitor != null) return;
+    if (driverId != 'huawei-ont' && driverId != 'huawei') return;
+    _monitor = Timer.periodic(const Duration(seconds: 4), (_) => _poll());
   }
 
   Future<void> _stopMonitor() async {
     _monitor?.cancel();
     _monitor = null;
-    final live = _live;
-    _live = null;
-    await live?.close();
+    final ont = _liveOnt;
+    final api = _liveApi;
+    _liveOnt = null;
+    _liveApi = null;
+    _speedSamples.clear();
+    await ont?.close();
+    api?.dispose();
   }
 
   Future<void> _poll() async {
@@ -982,8 +968,9 @@ class MadarController extends ChangeNotifier {
         await refreshRouterData();
         return;
       }
-      final live = _live ??= HuaweiOntDriver(_config());
-      final v = await live.counters();
+      final (int, int)? v = driverId == 'huawei-ont'
+          ? await (_liveOnt ??= HuaweiOntDriver(_config())).counters()
+          : await (_liveApi ??= HuaweiDriver(_config())).counters();
       if (v != null) {
         _applyCounters(v.$1, v.$2);
         notifyListeners();
@@ -996,31 +983,55 @@ class MadarController extends ChangeNotifier {
     }
   }
 
+  /// The last minute of WAN counter reads: when, and the two totals.
+  final List<(DateTime, int, int)> _speedSamples = [];
+
+  /// The speed is the router's own WAN byte counters divided by the time
+  /// between two reads at least eight seconds apart. Reading the counters two
+  /// seconds apart turns the router's coarse counter into a burst; a wider
+  /// window gives the real rate on the line. When the counters cannot be read
+  /// the speed stays unknown rather than showing a number.
   void _applyCounters(int down, int up) {
     wanUsedGB = (down + up) / 1e9;
     _countUsage(down + up);
     hasUsageReading = true;
+
     final now = DateTime.now();
-    final last = _lastCounterAt;
-    if (last != null && _lastWanDownBytes != null && down >= _lastWanDownBytes!) {
-      final secs = now.difference(last).inMilliseconds / 1000;
-      // The router updates its counters on its own schedule; wait for a change.
-      if (down == _lastWanDownBytes && up == _lastWanUpBytes && secs < 15) return;
-      if (secs >= 1) {
-        liveDownMbps = (down - _lastWanDownBytes!) * 8 / secs / 1e6;
-        liveUpMbps = (up - (_lastWanUpBytes ?? up)).clamp(0, 1 << 52) * 8 / secs / 1e6;
-        hasSpeedReading = true;
-        downHistory = [...downHistory, liveDownMbps!];
-        upHistory = [...upHistory, liveUpMbps!];
-        if (downHistory.length > 24) {
-          downHistory = downHistory.sublist(downHistory.length - 24);
-          upHistory = upHistory.sublist(upHistory.length - 24);
-        }
-      }
-    }
+    final last = _lastWanDownBytes;
+    // A counter that went backwards means the router restarted its WAN.
+    if (last != null && down < last) _speedSamples.clear();
+    _speedSamples.add((now, down, up));
+    _speedSamples.removeWhere(
+      (s) => now.difference(s.$1) > const Duration(seconds: 60),
+    );
+
     _lastWanDownBytes = down;
-    _lastWanUpBytes = up;
-    _lastCounterAt = now;
+
+    final base = _speedSamples.firstWhere(
+      (s) => now.difference(s.$1) >= const Duration(seconds: 8),
+      orElse: () => _speedSamples.first,
+    );
+    final secs = now.difference(base.$1).inMilliseconds / 1000;
+    if (secs < 8) return;
+
+    final downBytes = (down - base.$2).clamp(0, 1 << 52);
+    final upBytes = (up - base.$3).clamp(0, 1 << 52);
+    final d = downBytes * 8 / secs / 1e6;
+    final u = upBytes * 8 / secs / 1e6;
+    if (d < 0.05 && u < 0.05) {
+      liveDownMbps = 0;
+      liveUpMbps = 0;
+    } else {
+      liveDownMbps = liveDownMbps == null ? d : liveDownMbps! * 0.4 + d * 0.6;
+      liveUpMbps = liveUpMbps == null ? u : liveUpMbps! * 0.4 + u * 0.6;
+    }
+    hasSpeedReading = true;
+    downHistory = [...downHistory, liveDownMbps!];
+    upHistory = [...upHistory, liveUpMbps!];
+    if (downHistory.length > 24) {
+      downHistory = downHistory.sublist(downHistory.length - 24);
+      upHistory = upHistory.sublist(upHistory.length - 24);
+    }
   }
 
   @override
@@ -1183,7 +1194,10 @@ class MadarController extends ChangeNotifier {
   }
 
   void saveWifiSettings() {
-    _log('تم حفظ وتطبيق إعدادات الواي فاي بنجاح.', EventSeverity.success);
+    _log(
+      'إعدادات الواي فاي اتحفظت في مدار. مدار مش بيغيّر إعدادات الواي فاي في الراوتر.',
+      EventSeverity.info,
+    );
     _saveToDisk();
     notifyListeners();
   }
@@ -1196,17 +1210,58 @@ class MadarController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void pingAllDns() {
-    for (final p in kDnsPresets) {
-      dnsPings[p.id] = max(18, p.basePingMs + _rng.nextInt(15) - 7);
-    }
+  /// Times one real DNS query to each resolver over UDP. A resolver that does
+  /// not answer inside 1.5s is left out, and the screen shows it as unmeasured.
+  Future<void> pingAllDns() async {
+    final results = <String, int>{};
+    await Future.wait(kDnsPresets.map((p) async {
+      final ms = await _measureDns(p.primary);
+      if (ms != null) results[p.id] = ms;
+    }));
+    dnsPings = results;
     _saveToDisk();
     notifyListeners();
   }
 
-  void toggleWeakLineSimulation() {
-    weakLineSimulated = !weakLineSimulated;
-    notifyListeners();
+  Future<int?> _measureDns(String server) async {
+    RawDatagramSocket? sock;
+    StreamSubscription<RawSocketEvent>? sub;
+    try {
+      sock = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
+      final id = DateTime.now().microsecondsSinceEpoch & 0xffff;
+      final query = _dnsQuery(id, 'example.com');
+      final sw = Stopwatch()..start();
+      final done = Completer<int?>();
+      sub = sock.listen((e) {
+        if (e != RawSocketEvent.read || done.isCompleted) return;
+        final dg = sock?.receive();
+        if (dg == null || dg.data.length < 2) return;
+        // Only our own answer counts, so a stray packet is not timed.
+        if (((dg.data[0] << 8) | dg.data[1]) != id) return;
+        sw.stop();
+        done.complete(sw.elapsedMilliseconds);
+      });
+      sock.send(query, InternetAddress(server), 53);
+      return await done.future.timeout(
+        const Duration(milliseconds: 1500),
+        onTimeout: () => null,
+      );
+    } catch (_) {
+      return null;
+    } finally {
+      await sub?.cancel();
+      sock?.close();
+    }
+  }
+
+  static Uint8List _dnsQuery(int id, String name) {
+    final b = <int>[id >> 8, id & 0xff, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0];
+    for (final part in name.split('.')) {
+      b.add(part.length);
+      b.addAll(part.codeUnits);
+    }
+    b.addAll(const [0, 0, 1, 0, 1]);
+    return Uint8List.fromList(b);
   }
 
   void toggleSchedule(String id) {
@@ -1353,6 +1408,14 @@ class MadarController extends ChangeNotifier {
       routerModel = snap.model!;
     }
     if (snap.ssid != null && snap.ssid!.isNotEmpty) wifi.ssid24 = snap.ssid!;
+    if (snap.hidden24 != null) {
+      wifi.hidden24 = snap.hidden24!;
+      hasWifiReading = true;
+    }
+    if (snap.enabled24 != null) {
+      wifi.enabled24 = snap.enabled24!;
+      hasWifiReading = true;
+    }
     if (snap.guestSsid != null) wifi.guestSsid = snap.guestSsid!;
     if (snap.guestEnabled != null && guestExpiresAt == null) {
       wifi.guestEnabled = snap.guestEnabled!;
@@ -1437,7 +1500,6 @@ class MadarController extends ChangeNotifier {
     planGB = 200;
     nightSaver = false;
     activeDnsId = 'family';
-    weakLineSimulated = false;
     themeId = MadarStyles.fallbackId;
     registered = false;
     guestExpiresAt = null;
@@ -1522,7 +1584,7 @@ class MadarController extends ChangeNotifier {
           : DateTime.fromMillisecondsSinceEpoch(gExp);
       guestTempPassword = (map['guestTempPassword'] as String?) ?? '';
       routerHost = (map['routerHost'] as String?) ?? '192.168.1.1';
-      routerModel = (map['routerModel'] as String?) ?? 'WE DG8045';
+      routerModel = (map['routerModel'] as String?) ?? '';
       customNames = Map<String, String>.from((map['customNames'] as Map?) ?? {});
       customKinds = Map<String, String>.from((map['customKinds'] as Map?) ?? {});
       hiddenMacs = Set<String>.from((map['hiddenMacs'] as List?) ?? const []);

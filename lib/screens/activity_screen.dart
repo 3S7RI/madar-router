@@ -284,12 +284,13 @@ class _ActivityScreenState extends State<ActivityScreen> {
         ));
       }
     }
-    if (c.hasLineReading && c.lineDiagnosis.score < 60) {
+    final line = c.hasLineReading ? c.lineDiagnosis : null;
+    if (line != null && line.score < 60) {
       out.add(_Alert(
         icon: Icons.monitor_heart_outlined,
         color: MadarColors.warning,
         title: 'دكتور الخط شايف مشكلة',
-        subtitle: '${c.lineDiagnosis.grade} • ${c.lineDiagnosis.score}/100',
+        subtitle: '${line.grade} • ${line.score}/100',
       ));
     }
     if (c.wifi.guestEnabled && c.guestExpired) {

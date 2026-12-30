@@ -113,7 +113,7 @@ class DashboardScreen extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(
-                'الراوتر مش بيبعت السرعة لحظياً',
+                'مش قادرين نقيس السرعة من الراوتر دلوقتي',
                 style: TextStyle(fontSize: 11, color: style.muted),
               ),
             ),

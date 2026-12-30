@@ -7,6 +7,7 @@ import '../core/dns_presets.dart';
 import '../drivers/router_driver.dart';
 import '../models/network_models.dart';
 import '../state/madar_controller.dart';
+import '../theme/madar_styles.dart';
 import '../theme/madar_theme.dart';
 import 'guest_qr_screen.dart';
 
@@ -105,6 +106,7 @@ class _NetworkScreenState extends State<NetworkScreen> {
   Widget _buildWifiTab(BuildContext context) {
     final c = widget.controller;
     final w = c.wifi;
+    final style = c.style;
 
     return Column(
       children: [
@@ -131,12 +133,12 @@ class _NetworkScreenState extends State<NetworkScreen> {
                         ],
                       ),
                     ),
-                    Switch(
-                      value: w.enabled24,
-                      onChanged: (v) {
-                        w.enabled24 = v;
-                        c.saveWifiSettings();
-                      },
+                    _RouterState(
+                      style: style,
+                      known: c.hasWifiReading,
+                      on: w.enabled24,
+                      onText: 'شغالة',
+                      offText: 'مقفولة',
                     ),
                   ],
                 ),
@@ -166,17 +168,29 @@ class _NetworkScreenState extends State<NetworkScreen> {
                     ),
                   ),
                 ),
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: w.hidden24,
-                  title: const Text(
-                    'إخفاء الشبكة عن البحث',
-                    style: TextStyle(fontSize: 13),
-                  ),
-                  onChanged: (v) {
-                    w.hidden24 = v ?? false;
-                    c.saveWifiSettings();
-                  },
+                Row(
+                  children: [
+                    Icon(
+                      !c.hasWifiReading
+                          ? Icons.help_outline_rounded
+                          : w.hidden24
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined,
+                      size: 16,
+                      color: style.muted,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        !c.hasWifiReading
+                            ? 'الراوتر ما قالش إذا كانت الشبكة مخفية عن البحث'
+                            : w.hidden24
+                                ? 'الشبكة مخفية عن البحث (مقروءة من الراوتر)'
+                                : 'الشبكة ظاهرة في البحث (مقروءة من الراوتر)',
+                        style: const TextStyle(fontSize: 12.5),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -206,12 +220,12 @@ class _NetworkScreenState extends State<NetworkScreen> {
                         ],
                       ),
                     ),
-                    Switch(
-                      value: w.enabled5,
-                      onChanged: (v) {
-                        w.enabled5 = v;
-                        c.saveWifiSettings();
-                      },
+                    _RouterState(
+                      style: style,
+                      known: false,
+                      on: w.enabled5,
+                      onText: 'شغالة',
+                      offText: 'مقفولة',
                     ),
                   ],
                 ),
@@ -267,7 +281,7 @@ class _NetworkScreenState extends State<NetworkScreen> {
                   ],
                 ),
                 Slider(
-                  value: w.maxClients.toDouble(),
+                  value: w.maxClients.clamp(4, 32).toDouble(),
                   min: 4,
                   max: 32,
                   divisions: 28,
@@ -384,10 +398,17 @@ class _NetworkScreenState extends State<NetworkScreen> {
                   ),
                 ),
                 OutlinedButton(
-                  onPressed: () {
-                    c.pingAllDns();
+                  onPressed: () async {
+                    await c.pingAllDns();
+                    if (!context.mounted) return;
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('تم تحديث قياس البينج')),
+                      SnackBar(
+                        content: Text(
+                          c.dnsPings.isEmpty
+                              ? 'مفيش مزود DNS رد على القياس'
+                              : 'اتقاس ${c.dnsPings.length} من ${kDnsPresets.length} مزود',
+                        ),
+                      ),
                     );
                   },
                   child: const Text('فحص البينج'),
@@ -473,10 +494,14 @@ class _NetworkScreenState extends State<NetworkScreen> {
                           ),
                         ),
                         Text(
-                          '${c.dnsPings[p.id] ?? p.basePingMs} ms',
-                          style: const TextStyle(
+                          c.dnsPings[p.id] == null
+                              ? 'لسه ما اتقاسش'
+                              : '${c.dnsPings[p.id]} ms',
+                          style: TextStyle(
                             fontWeight: FontWeight.w800,
-                            color: MadarColors.success,
+                            color: c.dnsPings[p.id] == null
+                                ? MadarColors.warning
+                                : MadarColors.success,
                           ),
                         ),
                       ],
@@ -503,6 +528,14 @@ class _NetworkScreenState extends State<NetworkScreen> {
       );
     }
     final line = c.lineDiagnosis;
+    if (line == null) {
+      return const Card(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Center(child: Text('الراوتر ما بعتش بيانات الخط الأرضي')),
+        ),
+      );
+    }
     final color = switch (line.severity) {
       EventSeverity.error => MadarColors.error,
       EventSeverity.warning => MadarColors.warning,
@@ -545,12 +578,6 @@ class _NetworkScreenState extends State<NetworkScreen> {
                         ],
                       ),
                     ],
-                  ),
-                ),
-                OutlinedButton(
-                  onPressed: c.toggleWeakLineSimulation,
-                  child: Text(
-                    c.weakLineSimulated ? 'خط ممتاز' : 'جرّب خط ضعيف',
                   ),
                 ),
               ],
@@ -1146,4 +1173,39 @@ class _DoctorStatTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A Wi-Fi setting the app does not control. It shows what the router reports,
+/// and says so plainly when the router does not report it at all.
+class _RouterState extends StatelessWidget {
+  const _RouterState({
+    required this.style,
+    required this.known,
+    required this.on,
+    required this.onText,
+    required this.offText,
+  });
+
+  final MadarStyle style;
+  final bool known;
+  final bool on;
+  final String onText;
+  final String offText;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: style.ink.withValues(alpha: 0.06),
+          borderRadius: BorderRadius.circular(9),
+        ),
+        child: Text(
+          known ? (on ? onText : offText) : 'مش مقروء',
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+            color: known ? style.ink : style.muted,
+          ),
+        ),
+      );
 }
