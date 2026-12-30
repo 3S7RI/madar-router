@@ -80,6 +80,7 @@ flutter:
     - assets/intro/madar_intro.mp4
     - assets/brand/wordmark_white.png
     - assets/brand/wordmark_navy.png
+    - assets/brand/house_icon.png
 
   # To add custom fonts to your application, add a fonts section here,
   # in this "flutter" section. Each entry in this list should have a

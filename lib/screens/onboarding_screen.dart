@@ -4,7 +4,7 @@ import '../core/app_strings.dart';
 import '../state/madar_controller.dart';
 import '../theme/madar_styles.dart';
 import '../widgets/glass.dart';
-import '../widgets/madar_logo.dart';
+import '../widgets/madar_lockup.dart';
 
 /// First-launch gate: register your real network before the app shows
 /// anything. No demo/fake data is displayed before this.
@@ -113,8 +113,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Center(
-                    child: MadarLogo(size: 84, radius: 22),
+                  Center(
+                    child: MadarLockup(
+                      width: 200,
+                      color: style.ink,
+                    ),
                   ),
                   const SizedBox(height: 22),
                   Text(
