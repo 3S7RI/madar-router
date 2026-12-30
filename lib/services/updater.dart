@@ -34,8 +34,8 @@ class Updater {
   static const _asset = 'madar-android.apk';
   static const _files = 'https://github.com/$_repo/releases/download';
 
-  /// Never ask GitHub more than once in this window.
-  static const checkEvery = Duration(hours: 6);
+  /// Two checks in the same moment (start plus resume) collapse into one.
+  static const minGap = Duration(seconds: 30);
   static const _lastCheckKey = 'madar_update_checked_at';
   static const _skipKey = 'madar_update_skipped_code';
 
@@ -73,7 +73,9 @@ class Updater {
     final prefs = await SharedPreferences.getInstance();
     final now = DateTime.now().millisecondsSinceEpoch;
     final last = prefs.getInt(_lastCheckKey) ?? 0;
-    if (!force && now - last < checkEvery.inMilliseconds) return null;
+    if (!force && now - last < minGap.inMilliseconds) return null;
+    // Stamped before the request: a failed call backs off to the next tick
+    // instead of retrying in a loop.
     await prefs.setInt(_lastCheckKey, now);
 
     final remote = await _newest();

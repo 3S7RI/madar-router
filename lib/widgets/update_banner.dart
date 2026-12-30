@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
@@ -14,18 +15,43 @@ class UpdateBanner extends StatefulWidget {
   State<UpdateBanner> createState() => _UpdateBannerState();
 }
 
-class _UpdateBannerState extends State<UpdateBanner> {
+class _UpdateBannerState extends State<UpdateBanner> with WidgetsBindingObserver {
   MadarUpdate? _update;
   double? _progress;
   String? _error;
+  Timer? _timer;
+  bool _checking = false;
 
   @override
   void initState() {
     super.initState();
-    if (widget.checkOnStart) {
-      Updater.check().then((u) {
-        if (u != null && mounted) setState(() => _update = u);
-      });
+    WidgetsBinding.instance.addObserver(this);
+    if (widget.checkOnStart) _check();
+    // Builds land every few minutes, so a running app looks again on a short
+    // cycle; a failed call waits for the next one instead of retrying.
+    _timer = Timer.periodic(const Duration(minutes: 10), (_) => _check());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _check();
+  }
+
+  Future<void> _check() async {
+    if (_checking) return;
+    _checking = true;
+    try {
+      final u = await Updater.check();
+      if (u != null && mounted) setState(() => _update = u);
+    } finally {
+      _checking = false;
     }
   }
 
