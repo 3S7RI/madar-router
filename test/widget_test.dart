@@ -118,7 +118,7 @@ void main() {
     // The home header carries the wordmark.
     expect(find.byType(MadarLockup), findsWidgets);
     expect(find.text('السرعة الآن'), findsOneWidget);
-    expect(find.textContaining('مستخدم'), findsWidgets);
+    expect(find.textContaining('المتبقي في الباقة'), findsWidgets);
 
     // The bottom bar is icon-only glass now, so tabs are tapped by icon.
     await tester.tap(find.descendant(
