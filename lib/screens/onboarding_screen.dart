@@ -22,6 +22,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   bool _show = false;
   String? _error;
 
+  /// 0 = the Wi-Fi step, 1 = the network details. The screen only moves on
+  /// when the current step has actually been answered.
+  int _step = 0;
+
+  bool get _detailsReady =>
+      _ssid.text.trim().isNotEmpty && _pass.text.isNotEmpty;
+
   @override
   void dispose() {
     _ssid.dispose();
@@ -153,7 +160,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       children: [
                         Row(
                           children: [
-                            _StepDot(style: style, n: '1', done: true),
+                            _StepDot(
+                              style: style,
+                              n: '1',
+                              done: _step > 0,
+                              current: _step == 0,
+                            ),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
@@ -173,7 +185,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         const SizedBox(height: 16),
                         Row(
                           children: [
-                            _StepDot(style: style, n: '2', done: false),
+                            _StepDot(
+                              style: style,
+                              n: '2',
+                              done: false,
+                              current: _step == 1,
+                            ),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
@@ -191,11 +208,35 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           ],
                         ),
                         const SizedBox(height: 14),
+                        if (_step == 0)
+                          FilledButton(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: style.accent,
+                              foregroundColor: Colors.white,
+                              minimumSize: const Size.fromHeight(48),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            onPressed: () => setState(() {
+                              _step = 1;
+                              _error = null;
+                            }),
+                            child: Text(
+                              s.t('وصلت، كمّل للخطوة ٢', 'Connected, go to step 2'),
+                              style: const TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        if (_step == 1) ...[
                         _label(s.t('اسم الشبكة', 'Network name'), style),
                         TextField(
                           controller: _ssid,
                           enabled: !_busy,
                           textInputAction: TextInputAction.next,
+                          onChanged: (_) => setState(() {}),
                           style: TextStyle(fontSize: 14, color: style.ink),
                           decoration: field('WE_5G_1234', Icons.wifi_rounded),
                         ),
@@ -215,8 +256,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           obscureText: !_show,
                           autocorrect: false,
                           enableSuggestions: false,
+                          onChanged: (_) => setState(() {}),
                           style: TextStyle(fontSize: 14, color: style.ink),
-                          onSubmitted: (_) => _submit(),
+
                           decoration: field(
                             '••••••••',
                             Icons.lock_outline_rounded,
@@ -241,6 +283,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           ),
                           style: TextStyle(fontSize: 11.5, color: style.muted),
                         ),
+                        ],
                         if (_error != null) ...[
                           const SizedBox(height: 14),
                           Container(
@@ -286,6 +329,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             ),
                           ),
                         ],
+                        if (_step == 1) ...[
                         const SizedBox(height: 18),
                         FilledButton(
                           style: FilledButton.styleFrom(
@@ -296,7 +340,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                               borderRadius: BorderRadius.circular(14),
                             ),
                           ),
-                          onPressed: _busy ? null : () => _submit(),
+                          onPressed: (_busy || !_detailsReady) ? null : () => _submit(),
                           child: _busy
                               ? const SizedBox(
                                   width: 18,
@@ -314,6 +358,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                   ),
                                 ),
                         ),
+                        ],
                       ],
                     ),
                   ),
@@ -348,10 +393,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
 /// The little numbered circle next to each onboarding step.
 class _StepDot extends StatelessWidget {
-  const _StepDot({required this.style, required this.n, required this.done});
+  const _StepDot({
+    required this.style,
+    required this.n,
+    required this.done,
+    this.current = false,
+  });
   final MadarStyle style;
   final String n;
   final bool done;
+  final bool current;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -364,9 +415,10 @@ class _StepDot extends StatelessWidget {
               : style.ink.withValues(alpha: 0.08),
           shape: BoxShape.circle,
           border: Border.all(
-            color: done
-                ? style.accent.withValues(alpha: 0.5)
+            color: done || current
+                ? style.accent.withValues(alpha: current ? 0.9 : 0.5)
                 : style.ink.withValues(alpha: 0.15),
+            width: current ? 1.6 : 1,
           ),
         ),
         child: done
