@@ -1,0 +1,430 @@
+import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
+
+import 'package:material_ui/material_ui.dart';
+
+import '../theme/madar_styles.dart';
+
+/// Numbers in this app read as "128" for big values and "6.5" for small ones.
+String glassGb(double v) => v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
+
+/// The coloured ground every glass panel picks up: a vertical gradient plus
+/// three soft lights in the style's own colours.
+class GlassGround extends StatelessWidget {
+  const GlassGround({super.key, required this.style, required this.child});
+
+  final MadarStyle style;
+  final Widget child;
+
+  Widget _blob(Color color, double size) => Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: RadialGradient(
+            colors: [
+              color.withValues(alpha: style.isDark ? 0.55 : 0.45),
+              color.withValues(alpha: 0),
+            ],
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) => Stack(
+        fit: StackFit.expand,
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [style.groundTop, style.groundBottom],
+              ),
+            ),
+          ),
+          Positioned(
+            top: -120,
+            right: -80,
+            child: _blob(style.blobOne, 340),
+          ),
+          Positioned(
+            top: 260,
+            left: -120,
+            child: _blob(style.blobTwo, 320),
+          ),
+          Positioned(
+            bottom: -60,
+            right: -60,
+            child: _blob(style.blobThree, 300),
+          ),
+          child,
+        ],
+      );
+}
+
+/// One translucent panel: backdrop blur, the style's tint, and its hairline.
+class Glass extends StatelessWidget {
+  const Glass({
+    super.key,
+    required this.style,
+    required this.child,
+    this.radius,
+    this.padding = const EdgeInsets.all(16),
+    this.alpha,
+    this.tint,
+  });
+
+  final MadarStyle style;
+  final Widget child;
+  final double? radius;
+  final EdgeInsets padding;
+  final double? alpha;
+  final Color? tint;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = radius ?? style.glassRadius;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(r),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: style.blurSigma, sigmaY: style.blurSigma),
+        child: Container(
+          padding: padding,
+          decoration: BoxDecoration(
+            color: tint ?? style.ink.withValues(alpha: alpha ?? style.glassAlpha),
+            borderRadius: BorderRadius.circular(r),
+            border: Border.all(
+              color: style.ink.withValues(alpha: style.glassBorder),
+              width: 0.8,
+            ),
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+/// The plan, drawn as a glass sphere filled with liquid to the used fraction.
+class LiquidOrb extends StatelessWidget {
+  const LiquidOrb({
+    super.key,
+    required this.style,
+    required this.fraction,
+    required this.used,
+    required this.plan,
+    this.size = 120,
+    this.showLabels = true,
+  });
+
+  final MadarStyle style;
+  final double fraction;
+  final double used;
+  final double plan;
+  final double size;
+  final bool showLabels;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: size,
+        height: size,
+        child: ClipOval(
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        style.ink.withValues(alpha: style.isDark ? 0.26 : 0.14),
+                        style.ink.withValues(alpha: style.isDark ? 0.10 : 0.05),
+                      ],
+                    ),
+                  ),
+                  child: const SizedBox.expand(),
+                ),
+                CustomPaint(
+                  size: Size(size, size),
+                  painter: _OrbPainter(style, fraction),
+                ),
+                if (showLabels)
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      glassGb(used),
+                      style: TextStyle(
+                        fontSize: size * 0.32,
+                        fontWeight: FontWeight.w800,
+                        height: 1,
+                        color: style.ink,
+                      ),
+                    ),
+                    Text(
+                      'من ${glassGb(plan)} جيجا',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: style.ink.withValues(alpha: 0.8),
+                      ),
+                    ),
+                  ],
+                ),
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: style.ink.withValues(alpha: 0.22),
+                        width: 1,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+}
+
+class _OrbPainter extends CustomPainter {
+  _OrbPainter(this.style, this.fraction);
+
+  final MadarStyle style;
+  final double fraction;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final level = size.height * (1 - fraction.clamp(0.0, 1.0));
+    final wave = Path()..moveTo(0, level);
+    for (var x = 0.0; x <= size.width; x += 3) {
+      wave.lineTo(x, level + math.sin((x / size.width) * math.pi * 3) * 3.5);
+    }
+    wave
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+    canvas.drawPath(
+      wave,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            style.accent.withValues(alpha: 0.80),
+            style.accentDeep.withValues(alpha: 0.90),
+          ],
+        ).createShader(Offset.zero & size),
+    );
+    canvas.drawPath(
+      wave,
+      Paint()
+        ..color = style.ink.withValues(alpha: 0.35)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _OrbPainter old) =>
+      old.fraction != fraction || old.style != style;
+}
+
+/// Download and upload as two liquid columns with the real figures beside them.
+class SpeedColumns extends StatelessWidget {
+  const SpeedColumns({
+    super.key,
+    required this.style,
+    required this.down,
+    required this.up,
+    this.max = 30,
+    this.hasReading = true,
+  });
+
+  final MadarStyle style;
+  final double down;
+  final double up;
+  final double max;
+  final bool hasReading;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget column(String label, double value, Color color, IconData arrow) {
+      final f = hasReading ? (value / max).clamp(0.03, 1.0) : 0.03;
+      return Expanded(
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Icon(arrow, size: 13, color: color),
+                      const SizedBox(width: 4),
+                      Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: style.ink.withValues(alpha: 0.75),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    hasReading ? value.toStringAsFixed(1) : '—',
+                    textDirection: TextDirection.ltr,
+                    style: TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.w800,
+                      height: 1,
+                      color: style.ink,
+                    ),
+                  ),
+                  Text(
+                    'Mbps',
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: style.ink.withValues(alpha: 0.6),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Container(
+              width: 16,
+              height: 74,
+              decoration: BoxDecoration(
+                color: style.ink.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: style.ink.withValues(alpha: 0.16),
+                  width: 0.8,
+                ),
+              ),
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: FractionallySizedBox(
+                  heightFactor: f,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: color,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Row(
+      children: [
+        column('تحميل', down, style.accent, Icons.arrow_downward_rounded),
+        Container(
+          width: 0.8,
+          height: 58,
+          color: style.ink.withValues(alpha: 0.14),
+          margin: const EdgeInsets.symmetric(horizontal: 14),
+        ),
+        column('رفع', up, style.accentSoft, Icons.arrow_upward_rounded),
+      ],
+    );
+  }
+}
+
+/// The floating capsule bar: icons only, the active one in its own circle.
+class GlassBar extends StatelessWidget {
+  const GlassBar({
+    super.key,
+    required this.style,
+    required this.items,
+    required this.active,
+    required this.onTap,
+    this.badges = const {},
+  });
+
+  final MadarStyle style;
+  final List<IconData> items;
+  final int active;
+  final ValueChanged<int> onTap;
+  final Map<int, int> badges;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = style.isDark;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(32),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+        child: Container(
+          height: 64,
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: dark ? 0.34 : 0.82),
+            borderRadius: BorderRadius.circular(32),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.20),
+              width: 0.8,
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              for (var i = 0; i < items.length; i++)
+                _item(i, items[i]),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _item(int i, IconData icon) {
+    final selected = i == active;
+    final badge = badges[i] ?? 0;
+    final glyph = Icon(
+      icon,
+      size: selected ? 21 : 22,
+      color: selected ? Colors.white : Colors.white.withValues(alpha: 0.72),
+    );
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => onTap(i),
+        child: SizedBox(
+          width: 56,
+          height: 64,
+          child: Center(
+            child: Container(
+              width: 44,
+              height: 44,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: selected ? Colors.white.withValues(alpha: 0.22) : null,
+                shape: BoxShape.circle,
+              ),
+              child: badge > 0
+                  ? Badge(
+                      label: Text('$badge'),
+                      backgroundColor: style.danger,
+                      child: glyph,
+                    )
+                  : glyph,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

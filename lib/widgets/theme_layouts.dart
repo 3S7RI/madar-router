@@ -5,13 +5,9 @@ import 'package:material_ui/material_ui.dart';
 /// The five dashboard designs. Every colour theme belongs to one of them.
 enum MadarLayout { sapphire, arctic, sand, obsidian, lime }
 
-MadarLayout layoutOf(String themeId) => switch (themeId) {
-      'arctic' || 'rose' => MadarLayout.arctic,
-      'sand' => MadarLayout.sand,
-      'obsidian' || 'graphite' => MadarLayout.obsidian,
-      'lime' || 'emerald' || 'teal' => MadarLayout.lime,
-      _ => MadarLayout.sapphire,
-    };
+/// The five glass styles share one arrangement; only the look changes, so the
+/// dashboard keeps the same shape whichever style is selected.
+MadarLayout layoutOf(String themeId) => MadarLayout.sapphire;
 
 /// Bundle gauge in the shape of the current design.
 class ThemeGauge extends StatelessWidget {

@@ -5,11 +5,10 @@ import '../core/app_strings.dart';
 import '../core/qr_crypto.dart';
 import '../models/network_models.dart';
 import 'guest_qr_screen.dart';
-import 'network_map_screen.dart';
 import 'security_screen.dart';
 import '../state/madar_controller.dart';
-import '../theme/madar_theme.dart';
-import '../widgets/theme_layouts.dart';
+import '../theme/madar_styles.dart';
+import '../widgets/glass.dart';
 import '../widgets/we_dialog.dart';
 
 class DashboardScreen extends StatelessWidget {
@@ -24,427 +23,377 @@ class DashboardScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final layout = layoutOf(controller.themeId);
-    final intruders = controller.intruders;
-    final first = <Widget>[
-      _usage(context, layout),
-      const SizedBox(height: 12),
-      _actions(context, layout),
-    ];
-    final second = <Widget>[
-      _speed(context, layout),
-      const SizedBox(height: 12),
-      if (intruders.isNotEmpty) ...[
-        _alert(context, intruders.first),
-        const SizedBox(height: 12),
-      ],
-      _devices(context, layout),
-    ];
-    return LayoutBuilder(
-      builder: (context, box) => ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        children: [
-          _status(context),
-          const SizedBox(height: 12),
-          if (box.maxWidth >= 680)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: Column(children: first)),
-                const SizedBox(width: 16),
-                Expanded(child: Column(children: second)),
-              ],
-            )
-          else ...[
-            _usage(context, layout),
-            const SizedBox(height: 12),
-            _speed(context, layout),
-            const SizedBox(height: 12),
-            _actions(context, layout),
-            const SizedBox(height: 12),
-            ...second.skip(2),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _status(BuildContext context) {
-    final failed = controller.loginFailed;
-    final at = controller.lastReadAt;
-    final color = failed ? MadarColors.error : MadarColors.success;
-    return Row(
-      children: [
-        Icon(Icons.circle, size: 9, color: color),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            controller.isRefreshing
-                ? 'جاري القراءة من الراوتر...'
-                : failed
-                    ? (controller.routerError ?? 'تعذر قراءة الراوتر')
-                    : at != null
-                        ? 'آخر قراءة ${at.hour}:${at.minute.toString().padLeft(2, '0')} • ${controller.activeDevices.length} جهاز متصل'
-                        : 'لسه ما قريناش من الراوتر، دوس تحديث فوق',
-            style: TextStyle(fontSize: 12.5, color: _muted(context)),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Color _muted(BuildContext context) =>
-      Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.65);
-
-  static String _gb(double v) => v >= 100 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
-
-  Widget _usage(BuildContext context, MadarLayout layout) {
-    final p = controller.palette;
+    final style = controller.style;
     final we = controller.weQuota;
+    final f = controller.forecast;
     final plan = we?.total ?? controller.bundleGB;
     final used = we?.used ?? controller.bundleUsedGB;
-    final left = we?.remain ?? (plan - used).clamp(0, plan);
-    final fraction = plan > 0 ? used / plan : 0.0;
-    final color = fraction >= 0.9
-        ? MadarColors.error
-        : fraction >= 0.75
-            ? MadarColors.warning
-            : p.primary;
+    final remain = we?.remain ?? f.remainingGB;
+    final fraction = plan > 0 ? (used / plan).clamp(0.0, 1.0) : 0.0;
+    final percent = plan > 0 ? (fraction * 100).round() : 0;
+    final daysLeft = we?.daysLeft ?? f.daysLeft;
+    final safeDaily = daysLeft > 0 ? remain / daysLeft : f.safeDailyGB;
 
-    Widget number(String big, String small) => Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(big,
-                textDirection: TextDirection.ltr,
-                style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, height: 1.1)),
-            Text(small, style: TextStyle(fontSize: 11.5, color: _muted(context))),
+    final planCard = InkWell(
+      onTap: () => _openBundle(context),
+      borderRadius: BorderRadius.circular(style.glassRadius),
+      child: Glass(
+      style: style,
+      padding: const EdgeInsets.fromLTRB(14, 16, 16, 16),
+      child: Row(
+        children: [
+          LiquidOrb(
+            style: style,
+            fraction: fraction,
+            used: used,
+            plan: plan,
+            size: 118,
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '$percent% مستخدم',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: style.ink.withValues(alpha: 0.75),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                _kv(style, 'المتبقي', '${glassGb(remain)} جيجا', style.positive),
+                _kv(style, 'يوميًا آمن', '${glassGb(safeDaily)} جيجا', style.ink),
+                _kv(style, 'باقي', '$daysLeft يوم', style.ink),
+              ],
+            ),
+          ),
+        ],
+      ),
+      ),
+    );
+
+    final speedCard = Glass(
+      style: style,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                'السرعة الآن',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                  color: style.ink,
+                ),
+              ),
+              const Spacer(),
+              Icon(Icons.bolt_rounded, size: 16, color: style.accent),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SpeedColumns(
+            style: style,
+            down: controller.currentDownMbps,
+            up: controller.currentUpMbps,
+            hasReading: controller.hasSpeedReading,
+          ),
+        ],
+      ),
+    );
+
+    final groupCard = Glass(
+      style: style,
+      padding: EdgeInsets.zero,
+      child: Column(
+        children: [
+          _link(
+            style,
+            icon: Icons.smartphone_rounded,
+            color: style.accentSoft,
+            label: 'الأجهزة',
+            value: '${controller.activeDevices.length}',
+            onTap: () => onNavigate(1),
+          ),
+          _divider(style),
+          _link(
+            style,
+            icon: Icons.people_alt_rounded,
+            color: style.positive,
+            label: 'الأعضاء',
+            value: '${controller.members.length}',
+            onTap: () => onNavigate(1),
+          ),
+          _divider(style),
+          _link(
+            style,
+            icon: Icons.shield_rounded,
+            color: style.danger,
+            label: 'الحماية',
+            value: controller.intruders.isEmpty
+                ? 'الشبكة مقفولة'
+                : '${controller.intruders.length} جهاز غريب',
+            onTap: () => _push(context, SecurityScreen(controller: controller)),
+          ),
+        ],
+      ),
+    );
+
+    final devices = controller.activeDevices.take(3).toList();
+    final devicesCard = Glass(
+      style: style,
+      padding: EdgeInsets.zero,
+      child: Column(
+        children: [
+          for (var i = 0; i < devices.length; i++) ...[
+            if (i > 0) _divider(style),
+            _deviceRow(style, devices[i]),
           ],
-        );
-    ThemeGauge gauge(double size) => ThemeGauge(
-          layout: layout,
-          fraction: fraction,
-          color: color,
-          track: p.cardAlt,
-          size: size,
-          child: plan <= 0
-              ? number(_gb(used), 'جيجا اتحسبت')
-              : layout == MadarLayout.obsidian
-                  ? number(_gb(left.toDouble()), 'جيجا متبقية')
-                  : number('${_gb(used)} / ${_gb(plan)}', 'جيجابايت'),
-        );
-    final title = const Text('استهلاك الباقة الشهرية',
-        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15));
-    final String note;
-    if (we != null) {
-      final at = '${we.at.day}/${we.at.month} ${we.at.hour}:${we.at.minute.toString().padLeft(2, '0')}';
-      note = 'المستهلك ${_gb(used)} • المتبقي ${_gb(left.toDouble())} جيجا'
-          '${we.daysLeft == null ? '' : ' • باقي ${we.daysLeft} يوم'}\n'
-          '${controller.weError ?? 'من WE • $at'}';
-    } else if (plan <= 0) {
-      note = 'دوس هنا واربط حساب WE';
-    } else {
-      note = 'المتبقي ${_gb(left.toDouble())} جيجا (تقريبي) • دوس واربط حساب WE';
-    }
-    final info = Text(note,
-        style: TextStyle(fontSize: 12, color: we == null ? p.primary : _muted(context)));
-
-    final body = switch (layout) {
-      MadarLayout.sapphire || MadarLayout.arctic => Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [title, const SizedBox(height: 8), info],
+          if (devices.isEmpty)
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(
+                'مفيش أجهزة متصلة دلوقتي',
+                style: TextStyle(fontSize: 13, color: style.muted),
               ),
             ),
-            const SizedBox(width: 10),
-            gauge(layout == MadarLayout.arctic ? 170 : 140),
-          ],
-        ),
-      MadarLayout.sand => Column(
-          children: [title, const SizedBox(height: 10), gauge(210), const SizedBox(height: 8), info],
-        ),
-      MadarLayout.obsidian => Center(
-          child: Column(children: [gauge(180), const SizedBox(height: 10), title, info]),
-        ),
-      MadarLayout.lime => Column(
-          children: [
-            Align(alignment: AlignmentDirectional.centerStart, child: title),
-            const SizedBox(height: 10),
-            gauge(170),
-            const SizedBox(height: 12),
-            Row(
+        ],
+      ),
+    );
+
+    final alert = controller.intruders.isEmpty
+        ? null
+        : Glass(
+            style: style,
+            tint: style.danger.withValues(alpha: 0.14),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
               children: [
-                for (var i = 0; i < 20; i++)
-                  Expanded(
-                    child: Container(
-                      height: 7,
-                      margin: const EdgeInsets.symmetric(horizontal: 1),
-                      color: i < (fraction * 20).round() ? color : p.cardAlt,
+                Icon(Icons.warning_amber_rounded, color: style.danger, size: 20),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'جهاز غريب متصل: ${controller.intruders.first.name}',
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: style.ink,
                     ),
                   ),
+                ),
+                TextButton(
+                  onPressed: () => onNavigate(1),
+                  child: const Text('تفاصيل'),
+                ),
               ],
             ),
-            const SizedBox(height: 8),
-            info,
-          ],
-        ),
-    };
+          );
 
-    return Card(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(p.cardRadius),
-        onTap: () => _openBundle(context),
-        child: Padding(padding: const EdgeInsets.all(18), child: body),
-      ),
-    );
-  }
-
-  Widget _speed(BuildContext context, MadarLayout layout) {
-    final p = controller.palette;
-    final has = controller.hasSpeedReading;
-    final down = has ? controller.currentDownMbps.toStringAsFixed(1) : '—';
-    final up = has ? controller.currentUpMbps.toStringAsFixed(1) : '—';
-    const title = Text('السرعة المستخدمة دلوقتي',
-        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5));
-    Widget value(String arrow, String v, Color color, double size) => Row(
-          mainAxisSize: MainAxisSize.min,
-          textDirection: TextDirection.ltr,
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
-          children: [
-            Text('$arrow ', style: TextStyle(color: color, fontSize: 14)),
-            Text(v, style: TextStyle(fontSize: size, fontWeight: FontWeight.w800)),
-            Text(' Mbps', style: TextStyle(fontSize: 11.5, color: _muted(context))),
-          ],
-        );
-    final chart = ThemeSpeedChart(
-      layout: layout,
-      download: controller.downHistory,
-      upload: controller.upHistory,
-      color: p.primary,
-      second: p.secondary,
-      grid: p.border,
-    );
-    Widget box(String label, String arrow, String v, Color color) => Expanded(
-          child: Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: p.cardAlt,
-              borderRadius: BorderRadius.circular(p.cardRadius / 2),
-            ),
-            child: Column(
-              children: [
-                Text(label, style: TextStyle(fontSize: 12, color: color)),
-                value(arrow, v, color, 22),
-              ],
-            ),
-          ),
-        );
-
-    final head = switch (layout) {
-      MadarLayout.lime => [
-          title,
-          const SizedBox(height: 10),
-          Row(children: [
-            box('تحميل', '↓', down, p.primary),
-            const SizedBox(width: 8),
-            box('رفع', '↑', up, p.secondary),
-          ]),
-        ],
-      MadarLayout.obsidian => [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [title, value('↑', up, p.secondary, 15)],
-          ),
-          value('↓', down, p.primary, 34),
-        ],
-      MadarLayout.sand => [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [title, value('↓', down, p.primary, 15)],
-          ),
-          value('↑', up, p.secondary, 13),
-        ],
-      _ => [
-          title,
-          const SizedBox(height: 6),
-          Wrap(spacing: 18, children: [
-            value('↓', down, p.primary, layout == MadarLayout.arctic ? 26 : 20),
-            value('↑', up, p.secondary, 18),
-          ]),
-        ],
-    };
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ...head,
-            const SizedBox(height: 10),
-            if (controller.downHistory.length < 2)
-              Text('بنقيس... الرسم هيظهر بعد كام ثانية',
-                  style: TextStyle(fontSize: 12, color: _muted(context)))
-            else
-              chart,
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _actions(BuildContext context, MadarLayout layout) {
-    final p = controller.palette;
-    final line = controller.lineDiagnosis;
-    final items = [
-      (
-        Icons.devices_rounded,
-        'الأجهزة المتصلة',
-        '${controller.activeDevices.length} جهاز',
-        () => onNavigate(1),
-      ),
-      (
-        Icons.monitor_heart_outlined,
-        'دكتور الخط',
-        controller.hasLineReading ? '${line.score}/100 • ${line.grade}' : 'لسه مفيش قراءة',
-        () => onNavigate(2, networkSubTab: 2),
-      ),
-      (Icons.qr_code_2_rounded, 'مشاركة QR', 'للضيوف', () => _showQrSheet(context)),
-      (Icons.data_usage_rounded, 'الباقة', 'السعة والتجديد', () => _openBundle(context)),
-      (
-        Icons.hub_rounded,
-        'خريطة الشبكة',
-        '${controller.devices.length} جهاز',
-        () => _push(context, NetworkMapScreen(controller: controller)),
-      ),
-      (
-        Icons.shield_outlined,
-        'مركز الحماية',
-        controller.intruders.isEmpty ? 'الشبكة مقفولة' : '${controller.intruders.length} جهاز غريب',
-        () => _push(context, SecurityScreen(controller: controller)),
-      ),
-    ];
-
-    if (layout == MadarLayout.sand) {
-      return Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final i in items)
-            ActionChip(
-              avatar: Icon(i.$1, size: 18, color: p.primary),
-              label: Text(i.$2),
-              shape: const StadiumBorder(),
-              onPressed: i.$4,
-            ),
-        ],
-      );
-    }
-    return GridView.count(
-      crossAxisCount: 2,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      crossAxisSpacing: 10,
-      mainAxisSpacing: 10,
-      childAspectRatio: layout == MadarLayout.arctic ? 2.8 : 2.2,
-      children: [
-        for (final i in items)
-          Card(
-            margin: EdgeInsets.zero,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(p.cardRadius),
-              onTap: i.$4,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Row(
+    return GlassGround(
+      style: style,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final wide = box.maxWidth >= 700;
+          final headerRow = Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(i.$1, color: p.primary),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(i.$2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                          if (layout != MadarLayout.arctic)
-                            Text(i.$3,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontSize: 11, color: _muted(context))),
-                        ],
+                    Text(
+                      'الباقة',
+                      style: TextStyle(
+                        fontSize: 30,
+                        fontWeight: FontWeight.w800,
+                        color: style.ink,
                       ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      _statusLine(),
+                      style: TextStyle(fontSize: 12, color: style.muted),
                     ),
                   ],
                 ),
               ),
-            ),
-          ),
-      ],
+              const SizedBox(width: 12),
+              InkWell(
+                onTap: () => _showQrSheet(context),
+                borderRadius: BorderRadius.circular(22),
+                child: Glass(
+                style: style,
+                radius: 22,
+                padding: EdgeInsets.zero,
+                child: SizedBox(
+                  width: 42,
+                  height: 42,
+                  child: Icon(Icons.qr_code_2_rounded, size: 20, color: style.ink),
+                ),
+              ),
+              ),
+            ],
+          );
+
+          final left = <Widget>[
+            planCard,
+            const SizedBox(height: 12),
+            if (alert != null) ...[alert, const SizedBox(height: 12)],
+            groupCard,
+          ];
+          final right = <Widget>[
+            speedCard,
+            const SizedBox(height: 12),
+            devicesCard,
+          ];
+
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 60, 16, 130),
+            children: [
+              headerRow,
+              const SizedBox(height: 14),
+              if (wide)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: Column(children: left)),
+                    const SizedBox(width: 14),
+                    Expanded(child: Column(children: right)),
+                  ],
+                )
+              else ...[
+                planCard,
+                const SizedBox(height: 12),
+                speedCard,
+                const SizedBox(height: 12),
+                if (alert != null) ...[alert, const SizedBox(height: 12)],
+                groupCard,
+                const SizedBox(height: 12),
+                devicesCard,
+              ],
+            ],
+          );
+        },
+      ),
     );
   }
+
+  String _statusLine() {
+    if (controller.isRefreshing) return 'جاري القراءة من الراوتر...';
+    if (controller.loginFailed) {
+      return controller.routerError ?? 'تعذر قراءة الراوتر';
+    }
+    final at = controller.lastReadAt;
+    if (at == null) return 'لسه ما قريناش من الراوتر';
+    final hh = at.hour.toString().padLeft(2, '0');
+    final mm = at.minute.toString().padLeft(2, '0');
+    return 'آخر قراءة $hh:$mm • ${controller.activeDevices.length} جهاز متصل';
+  }
+
+  Widget _kv(MadarStyle style, String label, String value, Color valueColor) =>
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(fontSize: 12, color: style.ink.withValues(alpha: 0.6)),
+              ),
+            ),
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                color: valueColor,
+              ),
+            ),
+          ],
+        ),
+      );
+
+  Widget _divider(MadarStyle style) => Container(
+        height: 0.6,
+        color: style.ink.withValues(alpha: 0.14),
+      );
+
+  Widget _link(
+    MadarStyle style, {
+    required IconData icon,
+    required Color color,
+    required String label,
+    required String value,
+    required VoidCallback onTap,
+  }) =>
+      InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          child: Row(
+            children: [
+              Icon(icon, size: 19, color: color),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                    color: style.ink,
+                  ),
+                ),
+              ),
+              Text(
+                value,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: style.ink.withValues(alpha: 0.7),
+                ),
+              ),
+              const SizedBox(width: 4),
+              Icon(
+                Icons.chevron_left_rounded,
+                size: 20,
+                color: style.ink.withValues(alpha: 0.4),
+              ),
+            ],
+          ),
+        ),
+      );
+
+  Widget _deviceRow(MadarStyle style, NetworkDevice d) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        child: Row(
+          children: [
+            Icon(Icons.laptop_mac_rounded, size: 18, color: style.ink.withValues(alpha: 0.75)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                d.name,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: style.ink,
+                ),
+              ),
+            ),
+            Text(
+              d.signal > 0 ? '${d.signal}%' : (d.ip.isEmpty ? d.mac : d.ip),
+              textDirection: TextDirection.ltr,
+              style: TextStyle(fontSize: 12, color: style.muted),
+            ),
+          ],
+        ),
+      );
 
   void _push(BuildContext context, Widget screen) {
     Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
-  }
-
-  Widget _alert(BuildContext context, NetworkDevice d) {
-    return Card(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(controller.palette.cardRadius),
-        side: const BorderSide(color: MadarColors.warning),
-      ),
-      child: ListTile(
-        leading: const Icon(Icons.warning_amber_rounded, color: MadarColors.warning),
-        title: const Text('جهاز غريب متصل',
-            style: TextStyle(fontWeight: FontWeight.w700, color: MadarColors.warning)),
-        subtitle: Text(d.name, overflow: TextOverflow.ellipsis),
-        trailing: TextButton(
-          onPressed: () => onNavigate(1),
-          child: const Text('تفاصيل'),
-        ),
-      ),
-    );
-  }
-
-  Widget _devices(BuildContext context, MadarLayout layout) {
-    final p = controller.palette;
-    final list = controller.activeDevices;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 14, 14, 6),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Text('أجهزة البيت',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                const Spacer(),
-                TextButton(onPressed: () => onNavigate(1), child: const Text('عرض الكل')),
-              ],
-            ),
-            if (list.isEmpty)
-              const Padding(padding: EdgeInsets.only(bottom: 10), child: Text('—')),
-            for (final d in list.take(5))
-              ListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                leading: CircleAvatar(
-                  backgroundColor: p.cardAlt,
-                  foregroundColor: p.primary,
-                  child: const Icon(Icons.smartphone_rounded, size: 18),
-                ),
-                title: Text(d.name, overflow: TextOverflow.ellipsis),
-                subtitle: Text(d.ip.isEmpty ? d.mac : d.ip),
-                trailing: d.signal > 0 ? Text('${d.signal}%') : null,
-              ),
-          ],
-        ),
-      ),
-    );
   }
 
   Future<void> _openBundle(BuildContext context) async {
@@ -453,7 +402,7 @@ class DashboardScreen extends StatelessWidget {
   }
 
   void _editBundle(BuildContext context) {
-    String text(double v) => v <= 0 ? '' : _gb(v);
+    String text(double v) => v <= 0 ? '' : glassGb(v);
     final plan = TextEditingController(text: text(controller.bundleGB));
     final used = TextEditingController(text: text(controller.bundleUsedGB));
     final day = TextEditingController(text: '${controller.renewDay}');

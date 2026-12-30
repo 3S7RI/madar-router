@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../state/madar_controller.dart';
 import '../core/app_strings.dart';
 import '../theme/madar_theme.dart';
+import '../widgets/glass.dart';
 import '../widgets/madar_logo.dart';
 import '../widgets/update_banner.dart';
 import 'activity_screen.dart';
@@ -89,10 +90,15 @@ class _HomeShellState extends State<HomeShell> {
       ],
     );
 
+    final onHome = _tabIndex == 0;
     return Scaffold(
+      extendBodyBehindAppBar: onHome,
       appBar: AppBar(
+        backgroundColor: onHome ? Colors.transparent : null,
+        elevation: 0,
+        scrolledUnderElevation: 0,
         titleSpacing: 16,
-        title: Row(
+        title: onHome ? null : Row(
           children: [
             const MadarLogo(size: 36, radius: 10),
             const SizedBox(width: 10),
@@ -238,19 +244,24 @@ class _HomeShellState extends State<HomeShell> {
               ],
             )
           : content,
+      extendBody: true,
       bottomNavigationBar: wide
           ? null
-          : NavigationBar(
-              selectedIndex: _tabIndex,
-              onDestinationSelected: (i) => setState(() => _tabIndex = i),
-              destinations: [
-                for (var i = 0; i < tabs.length; i++)
-                  NavigationDestination(
-                    icon: icon(i, tabs[i].$1),
-                    selectedIcon: icon(i, tabs[i].$2),
-                    label: tabs[i].$3,
-                  ),
-              ],
+          : SafeArea(
+              minimum: const EdgeInsets.fromLTRB(18, 0, 18, 10),
+              child: GlassBar(
+                style: c.style,
+                items: const [
+                  Icons.home_rounded,
+                  Icons.smartphone_rounded,
+                  Icons.wifi_rounded,
+                  Icons.insights_rounded,
+                  Icons.tune_rounded,
+                ],
+                active: _tabIndex,
+                onTap: (i) => setState(() => _tabIndex = i),
+                badges: {if (intrudersCount > 0) 1: intrudersCount},
+              ),
             ),
     );
   }

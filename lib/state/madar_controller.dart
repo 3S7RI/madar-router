@@ -16,6 +16,7 @@ import '../drivers/huawei_ont_driver.dart';
 import '../drivers/router_driver.dart';
 import '../models/network_models.dart';
 import '../services/we_quota.dart';
+import '../theme/madar_styles.dart';
 import '../theme/madar_themes.dart';
 
 class MadarController extends ChangeNotifier {
@@ -53,7 +54,7 @@ class MadarController extends ChangeNotifier {
   double? liveUpMbps;
   static const _dataVersion = 2;
 
-  String themeId = 'sapphire';
+  String themeId = MadarStyles.fallbackId;
   String language = 'ar';
   bool registered = false;
   bool loaded = false;
@@ -67,6 +68,7 @@ class MadarController extends ChangeNotifier {
   bool intruderAlertsEnabled = true;
 
   MadarPalette get palette => MadarPalettes.byId(themeId);
+  MadarStyle get style => MadarStyles.byId(themeId);
   bool get isDarkMode => palette.isDark;
   String driverId = 'simulator';
   String routerHost = '192.168.1.1';
@@ -535,7 +537,7 @@ class MadarController extends ChangeNotifier {
   }
 
   void toggleTheme() {
-    themeId = isDarkMode ? 'arctic' : 'sapphire';
+    themeId = isDarkMode ? 'frost' : 'cobalt';
     _saveToDisk();
     notifyListeners();
   }
@@ -1327,7 +1329,7 @@ class MadarController extends ChangeNotifier {
     nightSaver = false;
     activeDnsId = 'family';
     weakLineSimulated = false;
-    themeId = 'sapphire';
+    themeId = MadarStyles.fallbackId;
     registered = false;
     guestExpiresAt = null;
     guestTempPassword = '';
@@ -1391,9 +1393,10 @@ class MadarController extends ChangeNotifier {
         return;
       }
       final map = jsonDecode(raw) as Map<String, dynamic>;
-      themeId =
-          (map['themeId'] as String?) ??
-          (((map['isDarkMode'] as bool?) ?? true) ? 'sapphire' : 'arctic');
+      final savedTheme = map['themeId'] as String?;
+      themeId = savedTheme != null
+          ? MadarStyles.migrate(savedTheme)
+          : (((map['isDarkMode'] as bool?) ?? true) ? 'cobalt' : 'frost');
       notificationsEnabled = (map['notificationsEnabled'] as bool?) ?? true;
       intruderAlertsEnabled = (map['intruderAlertsEnabled'] as bool?) ?? true;
       language = (map['language'] as String?) ?? 'ar';

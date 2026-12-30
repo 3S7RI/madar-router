@@ -2,9 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../state/madar_controller.dart';
 import '../core/app_strings.dart';
-import '../theme/madar_themes.dart';
+import '../theme/madar_styles.dart';
+import '../widgets/glass.dart';
 import '../widgets/madar_logo.dart';
-import '../widgets/theme_layouts.dart';
 
 /// Settings page: link to the themes page, general, router and data.
 /// The app icon and the name «مدَار» stay fixed in every theme.
@@ -234,92 +234,119 @@ class ThemesScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: controller,
-      builder: (context, _) => ThemedBackground(
-        palette: controller.palette,
-        child: Scaffold(
-          appBar: AppBar(title: const Text('الثيمات')),
-          body: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 640),
-              child: GridView.count(
-                crossAxisCount: 3,
-                padding: const EdgeInsets.all(12),
-                mainAxisSpacing: 10,
-                crossAxisSpacing: 10,
-                childAspectRatio: 0.72,
-                children: [
-                  for (final p in MadarPalettes.all)
-                    _ThemeCard(
-                      palette: p,
-                      selected: controller.themeId == p.id,
-                      onTap: () => controller.setTheme(p.id),
-                    ),
-                ],
+      builder: (context, _) {
+        final current = controller.style;
+        return Scaffold(
+          extendBodyBehindAppBar: true,
+          appBar: AppBar(
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            scrolledUnderElevation: 0,
+            foregroundColor: current.ink,
+            title: Text('الثيمات', style: TextStyle(color: current.ink)),
+          ),
+          body: GlassGround(
+            style: current,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 720),
+                child: GridView.count(
+                  crossAxisCount: 2,
+                  padding: const EdgeInsets.fromLTRB(16, 92, 16, 24),
+                  mainAxisSpacing: 12,
+                  crossAxisSpacing: 12,
+                  childAspectRatio: 0.92,
+                  children: [
+                    for (final s in MadarStyles.all)
+                      _StyleCard(
+                        style: s,
+                        selected: controller.themeId == s.id,
+                        onTap: () => controller.setTheme(s.id),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
 
-class _ThemeCard extends StatelessWidget {
-  const _ThemeCard({required this.palette, required this.selected, required this.onTap});
+class _StyleCard extends StatelessWidget {
+  const _StyleCard({
+    required this.style,
+    required this.selected,
+    required this.onTap,
+  });
 
-  final MadarPalette palette;
+  final MadarStyle style;
   final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final p = palette;
-    final radius = BorderRadius.circular(p.cardRadius / 2);
-    Widget block(double height) => Container(
-          height: height,
-          decoration: BoxDecoration(
-            color: p.card,
-            borderRadius: BorderRadius.circular(p.cardRadius / 4),
-            border: Border.all(color: p.border),
-          ),
-        );
+    final s = style;
     return InkWell(
       onTap: onTap,
-      borderRadius: radius,
+      borderRadius: BorderRadius.circular(s.glassRadius),
       child: Container(
-        padding: const EdgeInsets.all(8),
+        padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: p.background,
-          borderRadius: radius,
-          border: Border.all(color: selected ? p.primary : p.border, width: selected ? 3 : 1),
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [s.groundTop, s.groundBottom],
+          ),
+          borderRadius: BorderRadius.circular(s.glassRadius),
+          border: Border.all(
+            color: selected ? s.accent : s.ink.withValues(alpha: 0.18),
+            width: selected ? 2 : 1,
+          ),
         ),
         child: Column(
           children: [
             Expanded(
-              child: FittedBox(
-                child: ThemeGauge(
-                  layout: layoutOf(p.id),
-                  fraction: 0.65,
-                  color: p.primary,
-                  track: p.cardAlt,
-                  size: 80,
+              child: Center(
+                child: LiquidOrb(
+                  style: s,
+                  fraction: 0.64,
+                  used: 128,
+                  plan: 200,
+                  size: 64,
+                  showLabels: false,
                 ),
               ),
             ),
-            const SizedBox(height: 6),
-            block(14),
-            const SizedBox(height: 4),
-            Row(children: [
-              Expanded(child: block(12)),
-              const SizedBox(width: 4),
-              Expanded(child: block(12)),
-            ]),
-            const SizedBox(height: 6),
-            Text(
-              p.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: p.onSurface, fontSize: 11, fontWeight: FontWeight.w700),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    s.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                      color: s.ink,
+                    ),
+                  ),
+                ),
+                if (selected)
+                  Icon(Icons.check_circle_rounded, size: 16, color: s.accent),
+              ],
+            ),
+            const SizedBox(height: 2),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                s.tagline,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 10.5, color: s.muted),
+              ),
             ),
           ],
         ),
