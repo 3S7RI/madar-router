@@ -350,12 +350,13 @@ class HuaweiDriver extends RouterDriver {
           blocked: false,
           unknown: true,
           signal: rssi is num ? rssi.toInt().abs().clamp(0, 100) : 0,
-          downMbps: 0,
+          downMbps: _deviceRate(m) ?? 0,
           usedGB: 0,
           limitMbps: 0,
           totalBytes: _deviceBytes(m),
           connectedSince: _deviceSince(m),
-        );
+        )
+          ..hasRate = _deviceRate(m) != null;
       }
     }
     return byMac.values.toList();
@@ -371,6 +372,57 @@ class HuaweiDriver extends RouterDriver {
     }
     final total = _findNum(m, ['totalbytes', 'traffic', 'bytecount', 'usedbytes']);
     return total?.toInt();
+  }
+
+  /// What the router recorded about this device's traffic, when it keeps such
+  /// a log: the domains it resolved and when. An empty list means the router
+  /// answered but keeps nothing, which is what the screen reports.
+  Future<List<(String, DateTime?)>> deviceActivity(String mac) async {
+    final err = await _login();
+    if (err != null) return const [];
+    final target = mac.toUpperCase().replaceAll('-', ':');
+    for (final path in const [
+      '/api/ntwk/accesslog',
+      '/api/ntwk/dnslog',
+      '/api/ntwk/netlog',
+      '/api/ntwk/access_log',
+    ]) {
+      final body = await _getJson(path);
+      if (body == null) continue;
+      final out = <(String, DateTime?)>[];
+      for (final m in _maps(body)) {
+        final host = _value(m, ['domain', 'hostname', 'host', 'url', 'name']);
+        if (host is! String || host.trim().isEmpty) continue;
+        final owner = _value(m, ['mac', 'clientmac', 'devicemac']);
+        if (owner is String &&
+            owner.toUpperCase().replaceAll('-', ':') != target) {
+          continue;
+        }
+        final stamp = _findNum(m, ['time', 'timestamp', 'ts']);
+        out.add((
+          host.trim(),
+          stamp == null
+              ? null
+              : DateTime.fromMillisecondsSinceEpoch(stamp.toInt() * 1000),
+        ));
+      }
+      if (out.isNotEmpty) return out;
+    }
+    return const [];
+  }
+
+  /// The device's current rate in Mbps, when the payload reports one. The
+  /// router states it in bits per second; anything small is kilobits.
+  double? _deviceRate(Map<String, dynamic> m) {
+    final raw = _findNum(m, [
+      'downrate',
+      'downbandwidth',
+      'downspeed',
+      'rxrate',
+      'currratedown',
+    ]);
+    if (raw == null || raw <= 0) return null;
+    return raw > 100000 ? raw / 1e6 : raw / 1e3;
   }
 
   /// When the device joined, from the connection time the payload carries.

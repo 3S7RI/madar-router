@@ -1,12 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../models/network_models.dart';
 import '../state/madar_controller.dart';
 import '../widgets/device_sheet.dart';
 
 /// One device, with what the router actually says about it and the controls
 /// the router actually accepts. Nothing here is guessed: a field the router
 /// does not report says so, and a control the router cannot perform is absent.
-class DeviceScreen extends StatelessWidget {
+class DeviceScreen extends StatefulWidget {
   const DeviceScreen({
     super.key,
     required this.controller,
@@ -17,8 +18,24 @@ class DeviceScreen extends StatelessWidget {
   final String mac;
 
   @override
+  State<DeviceScreen> createState() => _DeviceScreenState();
+}
+
+class _DeviceScreenState extends State<DeviceScreen> {
+  List<(String, DateTime?)>? _activity;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.deviceActivity(widget.mac).then((v) {
+      if (mounted) setState(() => _activity = v);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final c = controller;
+    final c = widget.controller;
+    final mac = widget.mac;
     final d = c.devices.where((x) => x.mac == mac).firstOrNull;
     if (d == null) {
       return Scaffold(
@@ -41,7 +58,20 @@ class DeviceScreen extends StatelessWidget {
               padding: const EdgeInsets.all(16),
               child: Row(
                 children: [
-                  Icon(deviceIcon(d.kind), size: 34),
+                  Container(
+                    width: 52,
+                    height: 52,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: _kindColor(d.kind).withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Icon(
+                      deviceIcon(d.kind),
+                      size: 28,
+                      color: _kindColor(d.kind),
+                    ),
+                  ),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
@@ -56,7 +86,7 @@ class DeviceScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 3),
                         Text(
-                          d.online ? 'متصل دلوقتي' : 'مش متصل',
+                          '${_kindName(d.kind)} • ${d.online ? 'متصل دلوقتي' : 'مش متصل'}',
                           style: TextStyle(
                             fontSize: 12.5,
                             color: d.online ? Colors.green : Colors.grey,
@@ -82,6 +112,8 @@ class DeviceScreen extends StatelessWidget {
                       ? 'الراوتر مبيقولش'
                       : _when(d.connectedSince!),
                 ),
+                if (d.hasRate)
+                  _row('السرعة دلوقتي', '${d.downMbps.toStringAsFixed(1)} ميجا'),
                 _row(
                   'الاستهلاك من وقت المراقبة',
                   !c.hasDeviceUsageReading
@@ -95,6 +127,59 @@ class DeviceScreen extends StatelessWidget {
                   since == null ? 'لسه ما بدأش' : _when(since),
                 ),
               ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'نشاط الجهاز',
+                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 8),
+                  if (_activity == null)
+                    const Text(
+                      'بنقرأ من الراوتر...',
+                      style: TextStyle(fontSize: 12.5),
+                    )
+                  else if (_activity!.isEmpty)
+                    const Text(
+                      'الراوتر مش بيسجّل اللي الجهاز بيعمله، فمفيش قايمة مواقع هنا. '
+                      'المتاح من الراوتر: وقت الاتصال، الاستهلاك، والسرعة.',
+                      style: TextStyle(fontSize: 12, height: 1.5),
+                    )
+                  else
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (final e in _activity!.take(40))
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 3),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    e.$1,
+                                    textDirection: TextDirection.ltr,
+                                    style: const TextStyle(fontSize: 12),
+                                  ),
+                                ),
+                                if (e.$2 != null)
+                                  Text(
+                                    _when(e.$2!),
+                                    style: const TextStyle(fontSize: 11),
+                                  ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 12),
@@ -134,6 +219,24 @@ class DeviceScreen extends StatelessWidget {
       ),
     );
   }
+
+  static String _kindName(DeviceKind k) => switch (k) {
+        DeviceKind.phone => 'موبايل',
+        DeviceKind.laptop => 'كمبيوتر',
+        DeviceKind.tv => 'شاشة',
+        DeviceKind.console => 'ألعاب',
+        DeviceKind.tablet => 'تابلت',
+        DeviceKind.unknown => 'جهاز',
+      };
+
+  static Color _kindColor(DeviceKind k) => switch (k) {
+        DeviceKind.phone => const Color(0xFF3B82F6),
+        DeviceKind.laptop => const Color(0xFF8B5CF6),
+        DeviceKind.tv => const Color(0xFFF59E0B),
+        DeviceKind.console => const Color(0xFF10B981),
+        DeviceKind.tablet => const Color(0xFF06B6D4),
+        DeviceKind.unknown => const Color(0xFF94A3B8),
+      };
 
   static String _two(int v) => v.toString().padLeft(2, '0');
 

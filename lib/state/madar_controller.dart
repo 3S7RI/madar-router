@@ -1504,6 +1504,21 @@ class MadarController extends ChangeNotifier {
     return true;
   }
 
+  /// Asks the router what it recorded about one device. Empty means the
+  /// router keeps no such log; nothing is invented to fill the gap.
+  Future<List<(String, DateTime?)>> deviceActivity(String mac) async {
+    final id = driverId;
+    if (id != 'huawei') return const [];
+    final driver = HuaweiDriver(_config());
+    try {
+      return await driver.deviceActivity(mac);
+    } catch (_) {
+      return const [];
+    } finally {
+      driver.dispose();
+    }
+  }
+
   /// Adds the difference between two reads of the router's per-device counter.
   /// A device the router says nothing about gets no number at all.
   void _accountDeviceBytes(List<NetworkDevice> list) {

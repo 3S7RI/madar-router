@@ -145,6 +145,9 @@ class NetworkDevice {
   /// When the router says this device joined. Null when it does not say.
   DateTime? connectedSince;
 
+  /// True only when the router reported a rate for this device just now.
+  bool hasRate = false;
+
   double get effectiveDownMbps {
     if (blocked || !online) return 0;
     if (limitMbps > 0 && downMbps > limitMbps) return limitMbps.toDouble();
