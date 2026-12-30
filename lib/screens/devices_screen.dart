@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/network_models.dart';
 import '../state/madar_controller.dart';
 import '../theme/madar_theme.dart';
+import '../widgets/device_sheet.dart';
 
 class DevicesScreen extends StatefulWidget {
   const DevicesScreen({super.key, required this.controller});
@@ -17,15 +18,6 @@ class _DevicesScreenState extends State<DevicesScreen> {
   String _filter = 'all';
   String _query = '';
 
-  IconData _kindIcon(DeviceKind kind) => switch (kind) {
-    DeviceKind.phone => Icons.smartphone_rounded,
-    DeviceKind.laptop => Icons.laptop_mac_rounded,
-    DeviceKind.tv => Icons.tv_rounded,
-    DeviceKind.console => Icons.sports_esports_rounded,
-    DeviceKind.tablet => Icons.tablet_android_rounded,
-    DeviceKind.unknown => Icons.warning_amber_rounded,
-  };
-
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
@@ -35,6 +27,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
     final filtered = c.devices.where((d) {
       if (_filter == 'online' && (!d.online || d.blocked)) return false;
       if (_filter == 'blocked' && !d.blocked) return false;
+      if (_filter == 'offline' && (d.online || d.blocked)) return false;
       if (_filter == 'unknown' && !d.unknown) return false;
       if (q.isNotEmpty) {
         return d.name.toLowerCase().contains(q) ||
@@ -43,11 +36,14 @@ class _DevicesScreenState extends State<DevicesScreen> {
             d.vendor.toLowerCase().contains(q);
       }
       return true;
-    }).toList();
+    }).toList()
+      // Connected devices first.
+      ..sort((a, b) => (b.online ? 1 : 0) - (a.online ? 1 : 0));
 
     final onlineCount = c.devices.where((d) => d.online && !d.blocked).length;
     final blockedCount = c.devices.where((d) => d.blocked).length;
     final unknownCount = c.devices.where((d) => d.unknown).length;
+    final offlineCount = c.devices.where((d) => !d.online && !d.blocked).length;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
@@ -72,6 +68,8 @@ class _DevicesScreenState extends State<DevicesScreen> {
                       _filterChip('all', 'الكل (${c.devices.length})'),
                       const SizedBox(width: 8),
                       _filterChip('online', 'متصل ($onlineCount)'),
+                      const SizedBox(width: 8),
+                      _filterChip('offline', 'غير متصل ($offlineCount)'),
                       const SizedBox(width: 8),
                       _filterChip('blocked', 'محظور ($blockedCount)'),
                       const SizedBox(width: 8),
@@ -99,7 +97,10 @@ class _DevicesScreenState extends State<DevicesScreen> {
                     : scheme.outline,
               ),
             ),
-            child: Padding(
+            child: InkWell(
+              borderRadius: BorderRadius.circular(c.palette.cardRadius),
+              onTap: () => openDeviceSheet(context, c, d),
+              child: Padding(
               padding: const EdgeInsets.all(14),
               child: Column(
                 children: [
@@ -117,7 +118,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Icon(
-                          _kindIcon(d.kind),
+                          deviceIcon(d.kind),
                           color: d.blocked
                               ? scheme.onSurface.withValues(alpha: 0.45)
                               : d.unknown
@@ -158,7 +159,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
                               ],
                             ),
                             Text(
-                              d.ip,
+                              d.online ? d.ip : 'غير متصل',
                               style: Theme.of(context).textTheme.bodySmall
                                   ?.copyWith(
                                     color: scheme.onSurface.withValues(
@@ -182,21 +183,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
                           ),
                           padding: const EdgeInsets.symmetric(horizontal: 12),
                         ),
-                        onPressed: () async {
-                          final messenger = ScaffoldMessenger.of(context);
-                          final block = !d.blocked;
-                          messenger.showSnackBar(
-                            const SnackBar(content: Text('جاري التنفيذ على الراوتر...')),
-                          );
-                          final err = await c.setDeviceBlocked(d.mac, block);
-                          messenger.hideCurrentSnackBar();
-                          messenger.showSnackBar(
-                            SnackBar(
-                              content: Text(err ??
-                                  (block ? 'تم حظر ${d.name}' : 'تم السماح لـ ${d.name}')),
-                            ),
-                          );
-                        },
+                        onPressed: () => toggleBlock(context, c, d),
                         child: Text(d.blocked ? 'سماح' : 'حظر'),
                       ),
                     ],
@@ -217,12 +204,13 @@ class _DevicesScreenState extends State<DevicesScreen> {
                       ),
                       if (d.signal > 0) Text('الإشارة ${d.signal}%'),
                       TextButton(
-                        onPressed: () => _openDeviceSheet(context, d),
-                        child: const Text('تسمية'),
+                        onPressed: () => openDeviceSheet(context, c, d),
+                        child: const Text('الإعدادات'),
                       ),
                     ],
                   ),
                 ],
+              ),
               ),
             ),
           ),
@@ -238,70 +226,6 @@ class _DevicesScreenState extends State<DevicesScreen> {
       label: Text(label),
       selected: selected,
       onSelected: (_) => setState(() => _filter = id),
-    );
-  }
-
-  void _openDeviceSheet(BuildContext context, NetworkDevice d) {
-    final c = widget.controller;
-    final nameCtrl = TextEditingController(text: d.name);
-
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) => Padding(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            4,
-            20,
-            MediaQuery.of(ctx).viewInsets.bottom + 20,
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'اسم جهاز ${d.name}',
-                  style: Theme.of(ctx).textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 14),
-                TextField(
-                  controller: nameCtrl,
-                  decoration: const InputDecoration(labelText: 'اسم الجهاز'),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      child: const Text('إلغاء'),
-                    ),
-                    const SizedBox(width: 8),
-                    FilledButton(
-                      onPressed: () {
-                        c.updateDevice(
-                          mac: d.mac,
-                          name: nameCtrl.text.trim().isEmpty
-                              ? d.name
-                              : nameCtrl.text.trim(),
-                          memberId: d.memberId,
-                          limitMbps: d.limitMbps,
-                        );
-                        Navigator.pop(ctx);
-                      },
-                      child: const Text('حفظ'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

@@ -31,7 +31,7 @@ import 'package:http/io_client.dart';
 import '../models/network_models.dart';
 import 'router_driver.dart';
 
-/// WE's Huawei DN8245V (and HG8245 / EG8145 family). Read only.
+/// WE's Huawei DN8245V (and HG8245 / EG8145 family).
 /// Data pages are .asp files holding JavaScript literals.
 class HuaweiOntDriver extends RouterDriver {
   HuaweiOntDriver(super.config, {http.Client? client})
@@ -52,7 +52,7 @@ class HuaweiOntDriver extends RouterDriver {
     defaultHost: '192.168.1.1',
     capabilities: RouterCapabilities(
       perDeviceQuota: false,
-      perDeviceSpeedLimit: false,
+      perDeviceSpeedLimit: true,
       macFiltering: true,
       guestWifi: false,
       dnsConfig: false,
@@ -269,10 +269,11 @@ class HuaweiOntDriver extends RouterDriver {
       if (a.length < 7) continue;
       final mac = _mac(a[2]);
       if (!_isMac(mac)) continue;
-      // The router remembers old leases; list only what is connected now.
-      if (a[6].toLowerCase() != 'online') continue;
+      // The router also remembers devices that are not connected now.
+      final online = a[6].toLowerCase() == 'online';
+      if (!online && (byMac[mac]?.online ?? false)) continue;
       final host = a.length > 9 && a[9] != '--' ? a[9].trim() : '';
-      byMac[mac] = device(mac, host, a[1], true);
+      byMac[mac] = device(mac, host, a[1], online);
     }
     for (final mac in blocked) {
       byMac.putIfAbsent(mac, () => device(mac, '', '', false));
@@ -365,6 +366,132 @@ class HuaweiOntDriver extends RouterDriver {
     }
   }
 
+  // ---- speed limits (the router's QoS page)
+
+  static const _qosPage = 'html/bbsp/qosconfig/qosconfig.asp';
+  static const _queue = 'InternetGatewayDevice.QueueManagement';
+
+  Future<_Qos> _qos() async {
+    final t = await _page(_qosPage);
+    final info = objects(t, ['QosSmartEnableInfo']);
+    final band = info.isEmpty ? <String>[] : info.first;
+    int n(int i) => i < band.length ? (int.tryParse(band[i].trim()) ?? 0) : 0;
+    return _Qos(
+      noCeiling: _var(t, 'QosBandLimitFlag') == '1',
+      understood: band.length > 1 && (band[1] == '0' || band[1] == '1'),
+      enabled: band.length > 1 && band[1] == '1',
+      upKbps: n(2),
+      downKbps: n(3),
+      policers: [
+        for (final a in objects(t, ['QosSmartRateItem']))
+          if (a.length >= 4 && a[0].isNotEmpty)
+            (id: a[0].split('.').last, peak: int.tryParse(a[2].trim()) ?? 0, on: a[3] == '1'),
+      ],
+      rules: [
+        for (final a in objects(t, ['QosSmartItem']))
+          if (a.length >= 19 && a[0].isNotEmpty)
+            (path: a[0], policer: a[16], src: _mac(a[17]), dst: _mac(a[18])),
+      ],
+    );
+  }
+
+  /// Download limit in Mbps per MAC, or null if this account cannot see them.
+  Future<Map<String, int>?> _limits() async {
+    try {
+      final q = await _qos();
+      final rate = {for (final p in q.policers) p.id: p.peak ~/ 1000000};
+      return {
+        for (final r in q.rules)
+          if ((rate[r.policer] ?? 0) > 0) (_isMac(r.dst) ? r.dst : r.src): rate[r.policer]!,
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// A policer of its own: two devices on one would share its speed.
+  Future<String> _policer(int bps) async {
+    Future<String?> free() async {
+      final q = await _qos();
+      for (final p in q.policers) {
+        if (p.on && p.peak == bps && !q.rules.any((r) => r.policer == p.id)) return p.id;
+      }
+      return null;
+    }
+
+    final spare = await free();
+    if (spare != null) return spare;
+    await _write('add', _qosPage, 'y=$_queue.Policer', {
+      'y.CommittedRate': '$bps',
+      'y.CommittedBurstSize': '$bps',
+      'y.PeakRate': '$bps',
+      'y.PeakBurstSize': '$bps',
+      'y.PolicerEnable': '1',
+    });
+    final id = await free();
+    if (id == null) throw Exception('الراوتر ما حفظش حد السرعة.');
+    return id;
+  }
+
+  Future<void> _limitTo(String policer, String field, String mac) =>
+      _write('add', _qosPage, 'x=$_queue.Classification', {
+        'x.X_HW_Dircetion': 'inbound',
+        'x.ClassInterface': 'ALLLAN',
+        'x.SourceMACAddress': '',
+        'x.DestMACAddress': '',
+        'x.DestIP': '',
+        'x.DestMask': '',
+        'x.SourceIP': '',
+        'x.SourceMask': '',
+        'x.Protocol': '-1',
+        'x.DestPort': '-1',
+        'x.DestPortRangeMax': '-1',
+        'x.SourcePort': '-1',
+        'x.SourcePortRangeMax': '-1',
+        'x.DSCPMark': '-1',
+        'x.EthernetPriorityMark': '-1',
+        'x.X_HW_OutHardwareQueue': '0',
+        'x.ClassPolicer': policer,
+        'x.$field': mac,
+      });
+
+  Future<void> _limit(String mac, int mbps) async {
+    final _Qos q;
+    try {
+      q = await _qos();
+    } catch (_) {
+      throw Exception('الراوتر مش فاتح صفحة تحديد السرعة للحساب ده.');
+    }
+    final old = q.rules.where((r) => r.src == mac || r.dst == mac).toList();
+    if (mbps > 0 && !(q.enabled && (q.noCeiling || (q.upKbps > 0 && q.downKbps > 0)))) {
+      if (!q.understood) throw Exception('مقدرتش أقرا إعداد السرعة، فما غيرتش حاجة.');
+      if (!q.enabled &&
+          q.rules.any((r) => r.src != mac && r.dst != mac && (int.tryParse(r.policer) ?? -1) >= 0)) {
+        throw Exception('فيه قواعد سرعة قديمة مقفولة في الراوتر. امسحها من صفحته الأول.');
+      }
+      final line = await _line();
+      if (line == null || line.syncDownMbps <= 0 || line.syncUpMbps <= 0) {
+        throw Exception('محتاج سرعة الخط ومقدرتش أقراها.');
+      }
+      // The whole house shares this ceiling, so use the most the line can reach.
+      final down = line.maxDownMbps > line.syncDownMbps ? line.maxDownMbps : line.syncDownMbps;
+      await _write('set', _qosPage, 'z=$_queue', {
+        'z.X_HW_Bandwidth': '${(line.syncUpMbps * 1000).round()}',
+        'z.X_HW_Down_Bandwidth': '${(down * 1000).round()}',
+      });
+    }
+    if (old.isNotEmpty) {
+      await _write('del', _qosPage, '', {for (final r in old) r.path: ''});
+    }
+    if (mbps > 0) {
+      for (final field in const ['DestMACAddress', 'SourceMACAddress']) {
+        await _limitTo(await _policer(mbps * 1000000), field, mac);
+      }
+    }
+    final has = (await _qos()).rules.any((r) => r.src == mac || r.dst == mac);
+    if (has != (mbps > 0)) throw Exception('الراوتر قبل الطلب بس ما حفظش حد السرعة.');
+  }
+
   Future<LineStats?> _line() async {
     final res = await client
         .get(_uri('/html/ssmp/deviceinfo/dslinfo.asp'), headers: _headers)
@@ -425,6 +552,12 @@ class HuaweiOntDriver extends RouterDriver {
       final err = await _login();
       if (err != null) return RouterSnapshot(errors: [err]);
       devices = await _devices();
+      final limits = await _limits();
+      if (limits != null) {
+        for (final d in devices) {
+          d.limitMbps = limits[d.mac] ?? 0;
+        }
+      }
       line = await _line();
       wan = await _wan();
     } catch (e) {
@@ -468,7 +601,15 @@ class HuaweiOntDriver extends RouterDriver {
   }
 
   @override
-  Future<void> setDeviceSpeedLimit(String mac, int limitMbps) async => _readOnly();
+  Future<void> setDeviceSpeedLimit(String mac, int limitMbps) async {
+    final err = await _login();
+    if (err != null) throw Exception(err);
+    try {
+      await _limit(_mac(mac), limitMbps);
+    } finally {
+      await _logout();
+    }
+  }
 
   @override
   Future<void> updateWifi(WifiSettings settings) async => _readOnly();
@@ -496,4 +637,21 @@ class _Filter {
   final bool enabled;
   final bool allowMode;
   final List<({String path, String ssid, String mac})> rules;
+}
+
+class _Qos {
+  const _Qos({
+    required this.noCeiling,
+    required this.understood,
+    required this.enabled,
+    required this.upKbps,
+    required this.downKbps,
+    required this.policers,
+    required this.rules,
+  });
+
+  final bool noCeiling, understood, enabled;
+  final int upKbps, downKbps;
+  final List<({String id, int peak, bool on})> policers;
+  final List<({String path, String policer, String src, String dst})> rules;
 }

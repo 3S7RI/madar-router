@@ -10,6 +10,7 @@ import 'security_screen.dart';
 import '../state/madar_controller.dart';
 import '../theme/madar_theme.dart';
 import '../widgets/theme_layouts.dart';
+import '../widgets/we_dialog.dart';
 
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({
@@ -99,9 +100,10 @@ class DashboardScreen extends StatelessWidget {
 
   Widget _usage(BuildContext context, MadarLayout layout) {
     final p = controller.palette;
-    final plan = controller.bundleGB;
-    final used = controller.bundleUsedGB;
-    final left = (plan - used).clamp(0, plan);
+    final we = controller.weQuota;
+    final plan = we?.total ?? controller.bundleGB;
+    final used = we?.used ?? controller.bundleUsedGB;
+    final left = we?.remain ?? (plan - used).clamp(0, plan);
     final fraction = plan > 0 ? used / plan : 0.0;
     final color = fraction >= 0.9
         ? MadarColors.error
@@ -132,12 +134,19 @@ class DashboardScreen extends StatelessWidget {
         );
     final title = const Text('استهلاك الباقة الشهرية',
         style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15));
-    final info = Text(
-      plan <= 0
-          ? 'دوس هنا واكتب سعة باقتك'
-          : 'المتبقي ${_gb(left.toDouble())} جيجا • بتتجدد يوم ${controller.renewDay}',
-      style: TextStyle(fontSize: 12, color: plan <= 0 ? p.primary : _muted(context)),
-    );
+    final String note;
+    if (we != null) {
+      final at = '${we.at.day}/${we.at.month} ${we.at.hour}:${we.at.minute.toString().padLeft(2, '0')}';
+      note = 'المستهلك ${_gb(used)} • المتبقي ${_gb(left.toDouble())} جيجا'
+          '${we.daysLeft == null ? '' : ' • باقي ${we.daysLeft} يوم'}\n'
+          '${controller.weError ?? 'من WE • $at'}';
+    } else if (plan <= 0) {
+      note = 'دوس هنا واربط حساب WE';
+    } else {
+      note = 'المتبقي ${_gb(left.toDouble())} جيجا (تقريبي) • دوس واربط حساب WE';
+    }
+    final info = Text(note,
+        style: TextStyle(fontSize: 12, color: we == null ? p.primary : _muted(context)));
 
     final body = switch (layout) {
       MadarLayout.sapphire || MadarLayout.arctic => Row(
@@ -185,7 +194,7 @@ class DashboardScreen extends StatelessWidget {
     return Card(
       child: InkWell(
         borderRadius: BorderRadius.circular(p.cardRadius),
-        onTap: () => _editBundle(context),
+        onTap: () => _openBundle(context),
         child: Padding(padding: const EdgeInsets.all(18), child: body),
       ),
     );
@@ -303,7 +312,7 @@ class DashboardScreen extends StatelessWidget {
         () => onNavigate(2, networkSubTab: 2),
       ),
       (Icons.qr_code_2_rounded, 'مشاركة QR', 'للضيوف', () => _showQrSheet(context)),
-      (Icons.data_usage_rounded, 'الباقة', 'السعة والتجديد', () => _editBundle(context)),
+      (Icons.data_usage_rounded, 'الباقة', 'السعة والتجديد', () => _openBundle(context)),
       (
         Icons.hub_rounded,
         'خريطة الشبكة',
@@ -436,6 +445,11 @@ class DashboardScreen extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _openBundle(BuildContext context) async {
+    final choice = await showWeDialog(context, controller);
+    if (choice == 'manual' && context.mounted) _editBundle(context);
   }
 
   void _editBundle(BuildContext context) {

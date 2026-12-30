@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../state/madar_controller.dart';
@@ -168,6 +170,7 @@ class _HomeShellState extends State<HomeShell> {
             onPressed: c.isRefreshing
                 ? null
                 : () async {
+                    unawaited(c.refreshWe());
                     final ok = await c.refreshRouterData();
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(

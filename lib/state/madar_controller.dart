@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:http/io_client.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,6 +15,7 @@ import '../core/qr_crypto.dart';
 import '../drivers/huawei_ont_driver.dart';
 import '../drivers/router_driver.dart';
 import '../models/network_models.dart';
+import '../services/we_quota.dart';
 import '../theme/madar_themes.dart';
 
 class MadarController extends ChangeNotifier {
@@ -138,7 +140,7 @@ class MadarController extends ChangeNotifier {
       devices.where((d) => d.online && !d.blocked).toList();
 
   List<NetworkDevice> get intruders =>
-      devices.where((d) => d.unknown && !d.blocked).toList();
+      devices.where((d) => d.online && d.unknown && !d.blocked).toList();
 
   double get currentDownMbps => liveDownMbps ?? 0;
 
@@ -693,6 +695,116 @@ class MadarController extends ChangeNotifier {
   /// Names the user gave to devices, by MAC. A named device is not a stranger.
   Map<String, String> customNames = {};
 
+  // ---- device settings
+
+  Map<String, String> customKinds = {};
+  Set<String> hiddenMacs = {};
+
+  void renameDevice(String mac, String name) {
+    final d = devices.where((x) => x.mac == mac).firstOrNull;
+    if (d == null) return;
+    if (name.trim().isNotEmpty) d.name = name.trim();
+    customNames[mac] = d.name;
+    d.unknown = false;
+    _saveToDisk();
+    notifyListeners();
+  }
+
+  void setDeviceKind(String mac, DeviceKind kind) {
+    final d = devices.where((x) => x.mac == mac).firstOrNull;
+    if (d == null) return;
+    d.kind = kind;
+    customKinds[mac] = kind.name;
+    _saveToDisk();
+    notifyListeners();
+  }
+
+  /// Sets a speed limit on the router (0 removes it). Null means it worked.
+  Future<String?> setDeviceSpeedLimit(String mac, int mbps) async {
+    final d = devices.where((x) => x.mac == mac).firstOrNull;
+    if (d == null) return 'الجهاز مش موجود.';
+    await _stopMonitor();
+    final driver = DriverRegistry.create(driverId, _config());
+    try {
+      await driver.setDeviceSpeedLimit(mac, mbps);
+    } catch (e) {
+      return '$e'.replaceFirst('Exception: ', '').replaceFirst('Unsupported operation: ', '');
+    } finally {
+      driver.dispose();
+      _startMonitor();
+    }
+    d.limitMbps = mbps;
+    await _saveToDisk();
+    notifyListeners();
+    return null;
+  }
+
+  /// Removes what Madar set for a device on the router, then forgets it.
+  Future<String?> deleteDevice(String mac) async {
+    final d = devices.where((x) => x.mac == mac).firstOrNull;
+    if (d == null) return null;
+    if (d.limitMbps > 0) {
+      final e = await setDeviceSpeedLimit(mac, 0);
+      if (e != null) return e;
+    }
+    if (d.blocked) {
+      final e = await setDeviceBlocked(mac, false);
+      if (e != null) return e;
+    }
+    hiddenMacs.add(mac);
+    customNames.remove(mac);
+    customKinds.remove(mac);
+    devices.removeWhere((x) => x.mac == mac);
+    await _saveToDisk();
+    notifyListeners();
+    return null;
+  }
+
+  // ---- the real package, from WE
+
+  final WeClient _we = WeClient();
+  WeQuota? weQuota;
+  String weLandline = '';
+  String? weError;
+
+  Future<Uint8List?> weStart(String landline, String password) async {
+    weLandline = landline.trim();
+    final captcha = await _we.start(landline, password);
+    if (captcha == null) await _weRead();
+    return captcha;
+  }
+
+  Future<void> weFinish(String code) async {
+    await _we.finish(code);
+    await _weRead();
+  }
+
+  Future<void> _weRead() async {
+    weQuota = await _we.fetch();
+    weError = null;
+    await _saveToDisk();
+    notifyListeners();
+  }
+
+  /// Reads the package again with the saved session, if there is one.
+  Future<void> refreshWe() async {
+    if (!_we.signedIn) return;
+    try {
+      await _weRead();
+    } catch (e) {
+      weError = '$e';
+      notifyListeners();
+    }
+  }
+
+  void weLogout() {
+    _we.restore({});
+    weQuota = null;
+    weError = null;
+    _saveToDisk();
+    notifyListeners();
+  }
+
   // ---- monthly bundle, counted from the router's own traffic counter
 
   double bundleGB = 0;
@@ -754,6 +866,7 @@ class MadarController extends ChangeNotifier {
     if (_polling || isRefreshing || isConnecting) return;
     _polling = true;
     try {
+      if ((_ticks + 1) % 200 == 0) unawaited(refreshWe());
       // Re-read the device list about once a minute.
       if (++_ticks % 20 == 0) {
         await refreshRouterData();
@@ -1136,14 +1249,27 @@ class MadarController extends ChangeNotifier {
     }
     if (snap.devices.isNotEmpty) {
       final known = {for (final d in devices) d.mac: d};
+      // Anything connected again stops being hidden.
+      for (final d in snap.devices) {
+        if (d.online) hiddenMacs.remove(d.mac);
+      }
+      final seen = {for (final d in snap.devices) d.mac};
       devices = [
-        for (final d in snap.devices)
+        for (final d in snap.devices.where((d) => !hiddenMacs.contains(d.mac)))
           d
             ..memberId = known[d.mac]?.memberId
             // The DN8245V reports its own block list; trust it over ours.
             ..blocked = id == 'huawei-ont' ? d.blocked : (known[d.mac]?.blocked ?? false)
             ..unknown = known[d.mac]?.memberId == null && !customNames.containsKey(d.mac)
-            ..name = customNames[d.mac] ?? d.name,
+            ..name = customNames[d.mac] ?? d.name
+            ..kind = DeviceKind.values.asNameMap()[customKinds[d.mac]] ?? d.kind,
+        // Seen before but no longer listed by the router: not connected.
+        for (final d in known.values.where(
+            (d) => !seen.contains(d.mac) && !hiddenMacs.contains(d.mac)))
+          d
+            ..online = false
+            ..signal = 0
+            ..blocked = false,
       ];
       hasDevicesReading = true;
     }
@@ -1184,6 +1310,10 @@ class MadarController extends ChangeNotifier {
   Future<void> resetAll() async {
     await _stopMonitor();
     customNames = {};
+    customKinds = {};
+    hiddenMacs = {};
+    weLandline = '';
+    weLogout();
     bundleGB = 0;
     bundleUsedGB = 0;
     renewDay = 1;
@@ -1223,6 +1353,11 @@ class MadarController extends ChangeNotifier {
     'routerHost': routerHost,
     'routerModel': routerModel,
     'customNames': customNames,
+    'customKinds': customKinds,
+    'hiddenMacs': hiddenMacs.toList(),
+    'weSession': _we.session,
+    'weQuota': weQuota?.toJson(),
+    'weLandline': weLandline,
     'bundleGB': bundleGB,
     'bundleUsedGB': bundleUsedGB,
     'renewDay': renewDay,
@@ -1276,6 +1411,13 @@ class MadarController extends ChangeNotifier {
       routerHost = (map['routerHost'] as String?) ?? '192.168.1.1';
       routerModel = (map['routerModel'] as String?) ?? 'WE DG8045';
       customNames = Map<String, String>.from((map['customNames'] as Map?) ?? {});
+      customKinds = Map<String, String>.from((map['customKinds'] as Map?) ?? {});
+      hiddenMacs = Set<String>.from((map['hiddenMacs'] as List?) ?? const []);
+      weLandline = (map['weLandline'] as String?) ?? '';
+      _we.restore(Map<String, dynamic>.from((map['weSession'] as Map?) ?? {}));
+      if (map['weQuota'] is Map) {
+        weQuota = WeQuota.fromJson(Map<String, dynamic>.from(map['weQuota'] as Map));
+      }
       bundleGB = (map['bundleGB'] as num?)?.toDouble() ?? 0;
       bundleUsedGB = (map['bundleUsedGB'] as num?)?.toDouble() ?? 0;
       renewDay = (map['renewDay'] as num?)?.toInt() ?? 1;
@@ -1329,6 +1471,7 @@ class MadarController extends ChangeNotifier {
       expireGuestIfNeeded();
       notifyListeners();
       if (registered) refreshRouterData();
+      unawaited(refreshWe());
     } catch (_) {
       loaded = true;
       notifyListeners();
