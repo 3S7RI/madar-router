@@ -8,6 +8,7 @@ import '../widgets/madar_lockup.dart';
 import '../services/updater.dart';
 import 'support_screen.dart';
 import 'update_screen.dart';
+import '../widgets/latest_sheet.dart';
 
 /// Settings page: link to the themes page, general, router and data.
 /// The app icon and the name «مدَار» stay fixed in every theme.
@@ -430,68 +431,10 @@ class _UpdateTileState extends State<_UpdateTile> {
       context: context,
       backgroundColor: Colors.transparent,
       barrierColor: Colors.black.withValues(alpha: 0.32),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 18),
-        child: Glass(
-          style: style,
-          padding: const EdgeInsets.fromLTRB(22, 24, 22, 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 58,
-                height: 58,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: style.accent.withValues(alpha: 0.16),
-                  border: Border.all(
-                    color: style.accent.withValues(alpha: 0.35),
-                  ),
-                ),
-                child: Icon(Icons.done_all_rounded,
-                    size: 30, color: style.accent),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                s.t('أنت على أحدث إصدار من مدار',
-                    'You are on the latest Madar'),
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  color: style.ink,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                '${s.t('الإصدار', 'Version')} ${Updater.build}',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: style.ink.withValues(alpha: 0.7),
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                s.t('مفيش تحديث نازل دلوقتي. أول ما ينزل، هتلاقيه هنا.',
-                    'Nothing newer is out right now. When it lands, it shows up here.'),
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  height: 1.5,
-                  color: style.ink.withValues(alpha: 0.62),
-                ),
-              ),
-              const SizedBox(height: 14),
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: Text(s.t('تمام', 'Close')),
-                ),
-              ),
-            ],
-          ),
-        ),
+      builder: (ctx) => LatestVersionSheet(
+        style: style,
+        strings: s,
+        onClose: () => Navigator.pop(ctx),
       ),
     );
   }
