@@ -55,7 +55,9 @@ class _UpdateBannerState extends State<UpdateBanner> with WidgetsBindingObserver
     _checking = true;
     try {
       final u = await Updater.check();
-      if (u != null && mounted) setState(() => _update = u);
+      // Set it and clear it: a check that finds nothing newer takes the banner
+      // off the screen instead of leaving the last one it saw up there.
+      if (mounted && u?.code != _update?.code) setState(() => _update = u);
     } finally {
       _checking = false;
     }
