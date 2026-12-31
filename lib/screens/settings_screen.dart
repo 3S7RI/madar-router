@@ -399,45 +399,19 @@ class _UpdateTile extends StatefulWidget {
   State<_UpdateTile> createState() => _UpdateTileState();
 }
 
-class _UpdateTileState extends State<_UpdateTile>
-    with WidgetsBindingObserver {
-  /// Null until a check has found a newer build. The row is not shown at all
-  /// while there is nothing to install.
-  MadarUpdate? _found;
-  bool _checking = false;
+class _UpdateTileState extends State<_UpdateTile> {
+  bool _busy = false;
 
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    _check();
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _check();
-  }
-
-  Future<void> _check() async {
-    if (_checking) return;
-    _checking = true;
-    final u = await Updater.check();
-    _checking = false;
+  Future<void> _press() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final u = await Updater.check(force: true);
     if (!mounted) return;
-    if (u?.code != _found?.code) {
-      setState(() => _found = u);
+    setState(() => _busy = false);
+    if (u == null) {
+      await _showLatest();
+      return;
     }
-  }
-
-  Future<void> _open() async {
-    final u = _found;
-    if (u == null) return;
     // The same screen the banner opens, so both start the same flow.
     await Navigator.push(
       context,
@@ -445,19 +419,99 @@ class _UpdateTileState extends State<_UpdateTile>
         builder: (_) => UpdateScreen(controller: widget.controller, update: u),
       ),
     );
-    if (mounted) await _check();
+  }
+
+  /// Nothing to install: a deliberate state in the app's own language, not a
+  /// toast. It says which version is installed and closes quietly.
+  Future<void> _showLatest() {
+    final style = widget.controller.style;
+    final s = S(widget.controller.language);
+    return showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.32),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 18),
+        child: Glass(
+          style: style,
+          padding: const EdgeInsets.fromLTRB(22, 24, 22, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 58,
+                height: 58,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: style.accent.withValues(alpha: 0.16),
+                  border: Border.all(
+                    color: style.accent.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Icon(Icons.done_all_rounded,
+                    size: 30, color: style.accent),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                s.t('أنت على أحدث إصدار من مدار',
+                    'You are on the latest Madar'),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: style.ink,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '${s.t('الإصدار', 'Version')} ${Updater.build}',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: style.ink.withValues(alpha: 0.7),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                s.t('مفيش تحديث نازل دلوقتي. أول ما ينزل، هتلاقيه هنا.',
+                    'Nothing newer is out right now. When it lands, it shows up here.'),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.5,
+                  color: style.ink.withValues(alpha: 0.62),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: Text(s.t('تمام', 'Close')),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final u = _found;
-    if (u == null) return const SizedBox.shrink();
+    final s = S(widget.controller.language);
     return ListTile(
       leading: const Icon(Icons.system_update_alt_rounded),
       title: const Text('تحديث التطبيق'),
-      subtitle: Text('الإصدار ${u.code} جاهز للتنزيل'),
-      trailing: const Icon(Icons.chevron_left_rounded),
-      onTap: _open,
+      subtitle: Text(s.t('بيدور على أحدث إصدار وينزّله',
+          'Checks for a newer build and installs it')),
+      trailing: _busy
+          ? const SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.chevron_left_rounded),
+      onTap: _busy ? null : _press,
     );
   }
 }
