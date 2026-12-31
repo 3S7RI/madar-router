@@ -171,9 +171,10 @@ class Updater {
       final dir = Directory('${(await getTemporaryDirectory()).path}/updates');
       final done = File('${dir.path}/$_asset-${update.code}.apk');
       if (!await done.exists()) return null;
-      final len = await done.length();
-      // A renamed file is a complete one; anything tiny is a leftover.
-      return len > 1024 * 1024 ? done : null;
+      // Only a whole APK is used. A download that ended early was renamed to
+      // .apk by an older build, and trusting the name alone handed the
+      // installer a broken file every time after that.
+      return await looksWhole(done) ? done : null;
     } catch (_) {
       return null;
     }
@@ -182,6 +183,12 @@ class Updater {
   /// Hands a finished download to Android's installer. Returns a plain
   /// sentence when it could not, null when the installer took over.
   static Future<String?> handOver(MadarUpdate update, File file) async {
+    if (!await looksWhole(file)) {
+      try {
+        await file.delete();
+      } catch (_) {}
+      return 'الملف اللي نزل ناقص. دوس تحديث تاني وهيكمّل من الأول.';
+    }
     var canInstall = true;
     try {
       canInstall = await _channel.invokeMethod<bool>('canInstall') ?? true;
@@ -213,6 +220,43 @@ class Updater {
           : 'مقدرتش أفتح المثبّت ولا صفحة التحميل.';
     }
     return null;
+  }
+
+  /// True when the file on disk is a whole APK: it starts like a zip and ends
+  /// with the end-of-central-directory record, which a truncated download
+  /// never has. Size alone is not enough - a cut-off file can still be 40 MB.
+  static Future<bool> looksWhole(File f) async {
+    try {
+      final len = await f.length();
+      if (len < 1024 * 1024) return false;
+      final raf = await f.open();
+      try {
+        final head = await raf.read(4);
+        if (head.length != 4 ||
+            head[0] != 0x50 ||
+            head[1] != 0x4b ||
+            head[2] != 0x03 ||
+            head[3] != 0x04) {
+          return false;
+        }
+        final tailLen = len < 66000 ? len : 66000;
+        await raf.setPosition(len - tailLen);
+        final tail = await raf.read(tailLen);
+        for (var i = tail.length - 22; i >= 0; i--) {
+          if (tail[i] == 0x50 &&
+              tail[i + 1] == 0x4b &&
+              tail[i + 2] == 0x05 &&
+              tail[i + 3] == 0x06) {
+            return true;
+          }
+        }
+        return false;
+      } finally {
+        await raf.close();
+      }
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Streams the APK to disk, resuming from what is already written when the
@@ -269,6 +313,15 @@ class Updater {
         await sink.close();
         sink = null;
         client.close();
+        // A body can end early without an error: the server closes and the
+        // loop simply finishes. That is the "it stops in the middle" case, and
+        // renaming that file to .apk is what made the installer refuse it.
+        final short = total > 0 && got < total;
+        if (short || !await looksWhole(part)) {
+          // Keep the bytes so the next attempt resumes from them.
+          if (attempt == 3) return null;
+          continue;
+        }
         if (await done.exists()) await done.delete();
         return await part.rename(done.path);
       } catch (_) {
