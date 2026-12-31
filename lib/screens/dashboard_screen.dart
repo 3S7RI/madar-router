@@ -23,80 +23,55 @@ class DashboardScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final style = controller.style;
     final we = controller.weQuota;
-    final remain = we?.remain ?? controller.forecast.remainingGB;
 
-    // The card answers one question: how much is left. The total under it is
-    // the one WE reports, and nothing else is derived from it here.
+    final f = controller.forecast;
+    final plan = we?.total ?? controller.bundleGB;
+    final used = we?.used ?? controller.bundleUsedGB;
+    final remain = we?.remain ?? f.remainingGB;
+    final fraction = plan > 0 ? (used / plan).clamp(0.0, 1.0) : 0.0;
+    final percent = plan > 0 ? (fraction * 100).round() : 0;
+    final daysLeft = we?.daysLeft ?? f.daysLeft;
+    final safeDaily = daysLeft > 0 ? remain / daysLeft : f.safeDailyGB;
+
     final planCard = InkWell(
       onTap: () => _openBundle(context),
       borderRadius: BorderRadius.circular(style.glassRadius),
       child: Glass(
-        style: style,
-        padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'المستهلك',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: style.ink.withValues(alpha: 0.75),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
+      style: style,
+      padding: const EdgeInsets.fromLTRB(14, 16, 16, 16),
+      child: Row(
+        children: [
+          LiquidOrb(
+            style: style,
+            fraction: fraction,
+            used: used,
+            plan: plan,
+            size: 118,
+            caption: 'المستهلك',
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  we != null
-                      ? glassGb(we.used)
-                      : (controller.hasUsageReading ? glassGb(remain) : '—'),
+                  '$percent% مستخدم',
                   style: TextStyle(
-                    fontSize: 42,
-                    fontWeight: FontWeight.w900,
-                    height: 1,
-                    color: style.ink,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  'جيجا',
-                  style: TextStyle(
-                    fontSize: 14,
+                    fontSize: 13,
                     fontWeight: FontWeight.w700,
                     color: style.ink.withValues(alpha: 0.75),
                   ),
                 ),
+                const SizedBox(height: 8),
+                _kv(style, 'المتبقي', '${glassGb(remain)} جيجا', style.positive),
+                _kv(style, 'يوميًا آمن', '${glassGb(safeDaily)} جيجا', style.ink),
+                _kv(style, 'باقي', '$daysLeft يوم', style.ink),
               ],
             ),
-            const SizedBox(height: 10),
-            if (we != null) ...[
-              Text(
-                'المتبقي ${glassGb(we.remain)} جيجا',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  color: style.positive,
-                ),
-              ),
-              if (we.total > 0) ...[
-                const SizedBox(height: 4),
-                Text(
-                  'من ${glassGb(we.total)} جيجا',
-                  style: TextStyle(fontSize: 12.5, color: style.muted),
-                ),
-              ],
-            ] else
-              Text(
-                controller.hasUsageReading
-                    ? 'المتبقي ${glassGb(remain)} جيجا'
-                    : 'لسه مفيش قراءة من WE',
-                style: TextStyle(fontSize: 13, color: style.muted),
-              ),
-          ],
-        ),
+          ),
+        ],
+      ),
       ),
     );
 

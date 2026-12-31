@@ -116,6 +116,7 @@ class LiquidOrb extends StatelessWidget {
     required this.plan,
     this.size = 120,
     this.showLabels = true,
+    this.caption,
   });
 
   final MadarStyle style;
@@ -124,6 +125,10 @@ class LiquidOrb extends StatelessWidget {
   final double plan;
   final double size;
   final bool showLabels;
+
+  /// What the big number inside the ring is. Shown above it, so the figure is
+  /// never read as something it is not.
+  final String? caption;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -156,6 +161,15 @@ class LiquidOrb extends StatelessWidget {
                 Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    if (caption != null)
+                      Text(
+                        caption!,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: style.ink.withValues(alpha: 0.8),
+                        ),
+                      ),
                     Text(
                       glassGb(used),
                       style: TextStyle(
