@@ -92,18 +92,22 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             child: child,
           ),
         );
+    // A tab that is not on screen keeps its state but stops its animations,
+    // so five tabs do not each tick a water animation at the same time.
+    Widget tab(int i, Widget child) =>
+        TickerMode(enabled: _tabIndex == i, child: child);
     final pages = IndexedStack(
       index: _tabIndex,
       children: [
-        capped(DashboardScreen(controller: c, onNavigate: _navigate), 1200),
-        capped(DevicesScreen(controller: c)),
-        capped(NetworkScreen(
+        tab(0, capped(DashboardScreen(controller: c, onNavigate: _navigate), 1200)),
+        tab(1, capped(DevicesScreen(controller: c))),
+        tab(2, capped(NetworkScreen(
           controller: c,
           subTab: _networkSubTab,
           onSubTabChanged: (i) => setState(() => _networkSubTab = i),
-        )),
-        capped(AnalyticsScreen(controller: c)),
-        capped(SettingsScreen(controller: c)),
+        ))),
+        tab(3, capped(AnalyticsScreen(controller: c))),
+        tab(4, capped(SettingsScreen(controller: c))),
       ],
     );
 
@@ -153,7 +157,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         titleSpacing: 16,
         flexibleSpace: ClipRect(
           child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+            filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
             child: Container(
               decoration: BoxDecoration(
                 color: c.style.isDark

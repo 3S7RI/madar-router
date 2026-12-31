@@ -33,8 +33,9 @@ class MadarLogo extends StatelessWidget {
       ),
       child: Image.asset(
         asset,
+        cacheWidth: 512,
         fit: BoxFit.contain,
-        filterQuality: FilterQuality.high,
+        filterQuality: FilterQuality.medium,
         isAntiAlias: true,
       ),
     );

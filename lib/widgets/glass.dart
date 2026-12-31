@@ -89,17 +89,19 @@ class Glass extends StatelessWidget {
       borderRadius: BorderRadius.circular(r),
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: style.blurSigma, sigmaY: style.blurSigma),
-        child: Container(
-          padding: padding,
-          decoration: BoxDecoration(
-            color: tint ?? style.ink.withValues(alpha: alpha ?? style.glassAlpha),
-            borderRadius: BorderRadius.circular(r),
-            border: Border.all(
-              color: style.ink.withValues(alpha: style.glassBorder),
-              width: 0.8,
+        child: RepaintBoundary(
+          child: Container(
+            padding: padding,
+            decoration: BoxDecoration(
+              color: tint ?? style.ink.withValues(alpha: alpha ?? style.glassAlpha),
+              borderRadius: BorderRadius.circular(r),
+              border: Border.all(
+                color: style.ink.withValues(alpha: style.glassBorder),
+                width: 0.8,
+              ),
             ),
+            child: child,
           ),
-          child: child,
         ),
       ),
     );
@@ -164,9 +166,8 @@ class _LiquidOrbState extends State<LiquidOrb>
         width: size,
         height: size,
         child: ClipOval(
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-            child: Stack(
+          child: Builder(
+            builder: (_) => Stack(
               alignment: Alignment.center,
               children: [
                 DecoratedBox(
@@ -175,8 +176,8 @@ class _LiquidOrbState extends State<LiquidOrb>
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                       colors: [
-                        style.ink.withValues(alpha: style.isDark ? 0.26 : 0.14),
-                        style.ink.withValues(alpha: style.isDark ? 0.10 : 0.05),
+                        style.ink.withValues(alpha: style.isDark ? 0.30 : 0.17),
+                        style.ink.withValues(alpha: style.isDark ? 0.13 : 0.07),
                       ],
                     ),
                   ),
@@ -446,7 +447,7 @@ class GlassBar extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(32),
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+        filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
         child: Container(
           height: 64,
           decoration: BoxDecoration(

@@ -399,43 +399,65 @@ class _UpdateTile extends StatefulWidget {
   State<_UpdateTile> createState() => _UpdateTileState();
 }
 
-class _UpdateTileState extends State<_UpdateTile> {
-  bool _busy = false;
+class _UpdateTileState extends State<_UpdateTile>
+    with WidgetsBindingObserver {
+  /// Null until a check has found a newer build. The row is not shown at all
+  /// while there is nothing to install.
+  MadarUpdate? _found;
+  bool _checking = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _check();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _check();
+  }
 
   Future<void> _check() async {
-    setState(() => _busy = true);
-    final u = await Updater.check(force: true);
+    if (_checking) return;
+    _checking = true;
+    final u = await Updater.check();
+    _checking = false;
     if (!mounted) return;
-    setState(() => _busy = false);
-    final messenger = ScaffoldMessenger.of(context);
-    if (u == null) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('انت على آخر إصدار.')),
-      );
-      return;
+    if (u?.code != _found?.code) {
+      setState(() => _found = u);
     }
+  }
+
+  Future<void> _open() async {
+    final u = _found;
+    if (u == null) return;
     // The same screen the banner opens, so both start the same flow.
-    if (!mounted) return;
     await Navigator.push(
       context,
       MaterialPageRoute<void>(
         builder: (_) => UpdateScreen(controller: widget.controller, update: u),
       ),
     );
+    if (mounted) await _check();
   }
 
   @override
-  Widget build(BuildContext context) => ListTile(
-        leading: const Icon(Icons.system_update_alt_rounded),
-        title: const Text('تحديث التطبيق'),
-        subtitle: const Text('بيدور على أحدث إصدار وينزّله'),
-        trailing: _busy
-            ? const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : const Icon(Icons.chevron_left_rounded),
-        onTap: _busy ? null : _check,
-      );
+  Widget build(BuildContext context) {
+    final u = _found;
+    if (u == null) return const SizedBox.shrink();
+    return ListTile(
+      leading: const Icon(Icons.system_update_alt_rounded),
+      title: const Text('تحديث التطبيق'),
+      subtitle: Text('الإصدار ${u.code} جاهز للتنزيل'),
+      trailing: const Icon(Icons.chevron_left_rounded),
+      onTap: _open,
+    );
+  }
 }

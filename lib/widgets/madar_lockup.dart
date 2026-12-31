@@ -36,8 +36,11 @@ class MadarLockup extends StatelessWidget {
       _light ? _navy : _white,
       width: width,
       height: width * _aspect,
+      // Decoded at the size it is drawn instead of the full artwork size, and
+      // sampled with a cheaper filter: it is a downscale either way.
+      cacheWidth: (width * 3).round(),
       fit: BoxFit.contain,
-      filterQuality: FilterQuality.high,
+      filterQuality: FilterQuality.medium,
       isAntiAlias: true,
     );
     return Semantics(
