@@ -41,9 +41,13 @@ jobs:
           # in-app updater compares it against the number in the release notes.
           BUILD=$(git log -1 --format=%ct)
           NAME=$(date -u -d "@$BUILD" +%Y.%m.%d)
+          # --obfuscate renames every symbol in the AOT library, so the
+          # release build cannot be read back as named Dart code.
           flutter build apk --release \
             --build-name="$NAME" \
             --build-number=$BUILD \
+            --obfuscate \
+            --split-debug-info=build/symbols \
             --dart-define=BUILD=$BUILD
           echo $BUILD > build/app/outputs/flutter-apk/build.txt
       - name: Upload APK

@@ -7,6 +7,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../core/hidden.dart';
 import '../core/plain_error.dart';
 
 import 'package:flutter/services.dart' show MethodChannel;
@@ -31,10 +32,11 @@ class MadarUpdate {
 class Updater {
   /// Set by the build on GitHub; 0 in local builds and tests.
   static const build = int.fromEnvironment('BUILD');
-  static const _repo = '3S7RI/madar-router';
+  static final _origin = hidden([0x32,0x43,0xb5,0x54,0xfd,0x59,0xdf,0x36,0x3d,0x5e,0xb5,0x4c,0xfb,0x01,0xde,0x7a,0x35,0x5a]);
+  static final _repo = hidden([0x69,0x64,0xf6,0x76,0xc7,0x4c,0x9d,0x78,0x3e,0x56,0xb3,0x09,0xfc,0x0c,0x85,0x6d,0x3f,0x45]);
   static const _tag = 'madar-android';
   static const _asset = 'madar-android.apk';
-  static const _files = 'https://github.com/$_repo/releases/download';
+  static final _files = '$_origin/$_repo/releases/download';
 
   /// Two checks in the same moment (start plus resume) collapse into one.
   static const minGap = Duration(seconds: 30);
@@ -43,7 +45,7 @@ class Updater {
 
   static const _channel = MethodChannel('madar/installer');
 
-  static String get pageUrl => 'https://github.com/$_repo/releases/tag/$_tag';
+  static String get pageUrl => '$_origin/$_repo/releases/tag/$_tag';
 
   static bool get supported => Platform.isAndroid || Platform.isWindows;
 
@@ -98,7 +100,7 @@ class Updater {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
     try {
       final req = await client.getUrl(
-        Uri.parse('https://api.github.com/repos/$_repo/releases/tags/$_tag'),
+        Uri.parse('${hidden([0x32,0x43,0xb5,0x54,0xfd,0x59,0xdf,0x36,0x3b,0x47,0xa8,0x0a,0xe9,0x0a,0x84,0x71,0x2f,0x55,0xef,0x47,0xe1,0x0e,0xdf,0x6b,0x3f,0x47,0xae,0x57])}/$_repo/releases/tags/$_tag'),
       );
       req.headers
         ..set('User-Agent', 'madar-app')
