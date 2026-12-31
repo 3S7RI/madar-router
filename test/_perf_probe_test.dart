@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart' show debugPrintRebuildDirtyWidgets;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:madar_app/main.dart';
 import 'package:madar_app/state/madar_controller.dart';
