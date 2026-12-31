@@ -15,6 +15,7 @@ jobs:
       - name: Arabic font
         run: |
           pip install -q fonttools
+          mkdir -p tool/shots
           curl -fsSL -o /tmp/a.ttf 'https://raw.githubusercontent.com/google/fonts/main/ofl/alexandria/Alexandria%5Bwght%5D.ttf'
           for w in 400 500 600 700 800; do
             fonttools varLib.instancer /tmp/a.ttf wght=$w --update-name-table -o tool/shots/a$w.ttf
