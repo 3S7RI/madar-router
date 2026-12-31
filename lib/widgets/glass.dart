@@ -106,8 +106,10 @@ class Glass extends StatelessWidget {
   }
 }
 
-/// The plan, drawn as a glass sphere filled with liquid to the used fraction.
-class LiquidOrb extends StatelessWidget {
+/// The plan, drawn as a glass sphere holding liquid up to [fraction] of its
+/// height - the share that is left. The surface moves gently so it reads as
+/// liquid, and only the orb repaints, never the card around it.
+class LiquidOrb extends StatefulWidget {
   const LiquidOrb({
     super.key,
     required this.style,
@@ -126,12 +128,39 @@ class LiquidOrb extends StatelessWidget {
   final double size;
   final bool showLabels;
 
-  /// What the big number inside the ring is. Shown above it, so the figure is
-  /// never read as something it is not.
+  /// What the big number inside the ring is, shown above it.
   final String? caption;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
+  State<LiquidOrb> createState() => _LiquidOrbState();
+}
+
+class _LiquidOrbState extends State<LiquidOrb>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _waves = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 3),
+  )..repeat();
+
+  MadarStyle get style => widget.style;
+  double get fraction => widget.fraction;
+  double get used => widget.used;
+  double get plan => widget.plan;
+  double get size => widget.size;
+  bool get showLabels => widget.showLabels;
+
+  /// What the big number inside the ring is. Shown above it, so the figure is
+  /// never read as something it is not.
+  String? get caption => widget.caption;
+
+  @override
+  void dispose() {
+    _waves.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(child: SizedBox(
         width: size,
         height: size,
         child: ClipOval(
@@ -153,12 +182,19 @@ class LiquidOrb extends StatelessWidget {
                   ),
                   child: const SizedBox.expand(),
                 ),
-                CustomPaint(
-                  size: Size(size, size),
-                  painter: _OrbPainter(style, fraction),
+                AnimatedBuilder(
+                  animation: _waves,
+                  builder: (_, _) => CustomPaint(
+                    size: Size(size, size),
+                    painter: _OrbPainter(style, fraction, _waves.value),
+                  ),
                 ),
                 if (showLabels)
-                Column(
+                Transform.translate(
+                  // Kept a little above the middle so the labels stay on the
+                  // glass when the liquid is low, instead of straddling it.
+                  offset: Offset(0, -size * 0.06),
+                  child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (caption != null)
@@ -188,6 +224,7 @@ class LiquidOrb extends StatelessWidget {
                     ),
                   ],
                 ),
+                ),
                 Positioned.fill(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
@@ -203,21 +240,33 @@ class LiquidOrb extends StatelessWidget {
             ),
           ),
         ),
-      );
+      ));
 }
 
 class _OrbPainter extends CustomPainter {
-  _OrbPainter(this.style, this.fraction);
+  _OrbPainter(this.style, this.fraction, this.phase);
 
   final MadarStyle style;
   final double fraction;
 
+  /// 0 to 1 around the wave cycle.
+  final double phase;
+
   @override
   void paint(Canvas canvas, Size size) {
     final level = size.height * (1 - fraction.clamp(0.0, 1.0));
+    final amp = (size.height * 0.032).clamp(3.0, 9.0);
+    final t = phase * math.pi * 2;
     final wave = Path()..moveTo(0, level);
-    for (var x = 0.0; x <= size.width; x += 3) {
-      wave.lineTo(x, level + math.sin((x / size.width) * math.pi * 3) * 3.5);
+    for (var x = 0.0; x <= size.width; x += 2) {
+      final u = x / size.width;
+      // Three swells at different speeds, so the surface keeps changing shape
+      // and never reads as a static curve.
+      final y = level +
+          math.sin(u * math.pi * 2 + t) * amp +
+          math.sin(u * math.pi * 3 - t * 1.4) * amp * 0.55 +
+          math.sin(u * math.pi * 5 + t * 0.8) * amp * 0.22;
+      wave.lineTo(x, y);
     }
     wave
       ..lineTo(size.width, size.height)
@@ -235,6 +284,23 @@ class _OrbPainter extends CustomPainter {
           ],
         ).createShader(Offset.zero & size),
     );
+    // A soft highlight travelling along the swell, so the surface catches
+    // light as it moves. One more draw of the same path, nothing else.
+    final shift = (phase * 2) % 1.0;
+    canvas.drawPath(
+      wave,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment(-1 + shift * 2, 0),
+          end: Alignment(1 + shift * 2, 0),
+          colors: [
+            Colors.white.withValues(alpha: 0.0),
+            Colors.white.withValues(alpha: 0.22),
+            Colors.white.withValues(alpha: 0.0),
+          ],
+          stops: const [0.0, 0.5, 1.0],
+        ).createShader(Offset.zero & size),
+    );
     canvas.drawPath(
       wave,
       Paint()
@@ -246,6 +312,7 @@ class _OrbPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _OrbPainter old) =>
+      old.phase != phase || old.fraction != fraction ||
       old.fraction != fraction || old.style != style;
 }
 

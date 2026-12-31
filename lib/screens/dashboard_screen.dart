@@ -28,8 +28,10 @@ class DashboardScreen extends StatelessWidget {
     final plan = we?.total ?? controller.bundleGB;
     final used = we?.used ?? controller.bundleUsedGB;
     final remain = we?.remain ?? f.remainingGB;
-    final fraction = plan > 0 ? (used / plan).clamp(0.0, 1.0) : 0.0;
-    final percent = plan > 0 ? (fraction * 100).round() : 0;
+    // The liquid is what is left: full at the start, dropping as it is used.
+    final fraction = plan > 0 ? (remain / plan).clamp(0.0, 1.0) : 0.0;
+    final percent =
+        plan > 0 ? ((used / plan).clamp(0.0, 1.0) * 100).round() : 0;
     final daysLeft = we?.daysLeft ?? f.daysLeft;
     final safeDaily = daysLeft > 0 ? remain / daysLeft : f.safeDailyGB;
 

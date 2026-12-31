@@ -113,7 +113,8 @@ void main() {
     // The animated splash decodes embedded images, which never completes in a
     // widget test, so this test starts straight at the shell.
     await tester.pumpWidget(MadarApp(controller: controller, skipIntro: true));
-    await tester.pumpAndSettle();
+    // The plan ring animates forever, so settle is replaced by a fixed pump.
+    await tester.pump(const Duration(milliseconds: 500));
 
     // The home header carries the wordmark.
     expect(find.byType(MadarLockup), findsWidgets);
@@ -125,14 +126,14 @@ void main() {
       of: find.byType(GlassBar),
       matching: find.byIcon(Icons.smartphone_rounded),
     ), warnIfMissed: false);
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
     expect(find.textContaining('iPhone 15 Pro'), findsWidgets);
 
     await tester.tap(find.descendant(
       of: find.byType(GlassBar),
       matching: find.byIcon(Icons.wifi_rounded),
     ), warnIfMissed: false);
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('شبكة 2.4 GHz (تغطية أوسع)'), findsOneWidget);
   });
 }
