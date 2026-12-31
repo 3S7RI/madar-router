@@ -137,7 +137,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       style: c.style,
       child: Column(
         children: [
-          const UpdateBanner(),
+          UpdateBanner(controller: c),
           Expanded(child: body),
         ],
       ),

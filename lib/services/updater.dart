@@ -139,12 +139,27 @@ class Updater {
   ) async {
     if (Platform.isWindows) return _installWindows(progress);
     if (!Platform.isAndroid) return 'التحديث مش متاح على الجهاز ده.';
-
-    final file = await _download(update, progress);
+    final file = await downloadApk(
+      update,
+      (got, total) => progress(total > 0 ? (got / total).clamp(0, 1) : 0),
+    );
     if (file == null) {
       return 'الاتصال قطع أثناء التحميل. جرّب تاني، وهنكمل من المكان اللي وقفنا فيه.';
     }
+    return handOver(update, file);
+  }
 
+  /// Downloads the new build to the app's cache, reporting the bytes actually
+  /// written and the size the server gave (0 when it did not give one).
+  static Future<File?> downloadApk(
+    MadarUpdate update,
+    void Function(int got, int total) onBytes,
+  ) =>
+      _download(update, onBytes);
+
+  /// Hands a finished download to Android's installer. Returns a plain
+  /// sentence when it could not, null when the installer took over.
+  static Future<String?> handOver(MadarUpdate update, File file) async {
     var canInstall = true;
     try {
       canInstall = await _channel.invokeMethod<bool>('canInstall') ?? true;
@@ -182,7 +197,7 @@ class Updater {
   /// server honours a Range request, and retrying a dropped connection.
   static Future<File?> _download(
     MadarUpdate update,
-    void Function(double) progress,
+    void Function(int got, int total) onBytes,
   ) async {
     final dir = Directory('${(await getTemporaryDirectory()).path}/updates');
     await dir.create(recursive: true);
@@ -209,17 +224,17 @@ class Updater {
         if (res.statusCode != 200 && !resuming) {
           throw HttpException('HTTP ${res.statusCode}');
         }
-        final total = (res.contentLength > 0
-                ? res.contentLength + (resuming ? have : 0)
-                : 0)
-            .toDouble();
+        final total = res.contentLength > 0
+            ? res.contentLength + (resuming ? have : 0)
+            : 0;
         var got = resuming ? have : 0;
         if (!resuming && have > 0) await part.writeAsBytes(const []);
         sink = part.openWrite(mode: resuming ? FileMode.append : FileMode.write);
+        onBytes(got, total);
         await for (final chunk in res.timeout(const Duration(seconds: 45))) {
           sink.add(chunk);
           got += chunk.length;
-          if (total > 0) progress((got / total).clamp(0, 1));
+          onBytes(got, total);
         }
         await sink.flush();
         await sink.close();

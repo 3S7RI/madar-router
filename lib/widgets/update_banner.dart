@@ -3,12 +3,19 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../screens/update_screen.dart';
 import '../services/updater.dart';
+import '../state/madar_controller.dart';
 
 /// A strip that appears when a newer build is published: the version, a
 /// download button, and a way to wave it away.
 class UpdateBanner extends StatefulWidget {
-  const UpdateBanner({super.key, this.checkOnStart = true});
+  const UpdateBanner({
+    super.key,
+    required this.controller,
+    this.checkOnStart = true,
+  });
+  final MadarController controller;
   final bool checkOnStart;
 
   @override
@@ -17,7 +24,6 @@ class UpdateBanner extends StatefulWidget {
 
 class _UpdateBannerState extends State<UpdateBanner> with WidgetsBindingObserver {
   MadarUpdate? _update;
-  double? _progress;
   String? _error;
   Timer? _timer;
   bool _checking = false;
@@ -55,23 +61,6 @@ class _UpdateBannerState extends State<UpdateBanner> with WidgetsBindingObserver
     }
   }
 
-  Future<void> _download() async {
-    final u = _update;
-    if (u == null) return;
-    setState(() {
-      _progress = 0;
-      _error = null;
-    });
-    final problem = await Updater.install(u, (p) {
-      if (mounted) setState(() => _progress = p);
-    });
-    if (!mounted) return;
-    setState(() {
-      _progress = null;
-      _error = problem;
-    });
-  }
-
   Future<void> _dismiss() async {
     final u = _update;
     if (u != null) await Updater.skip(u.code);
@@ -82,7 +71,7 @@ class _UpdateBannerState extends State<UpdateBanner> with WidgetsBindingObserver
   Widget build(BuildContext context) {
     final u = _update;
     if (u == null) return const SizedBox.shrink();
-    final p = _progress;
+    const double? p = null;
     final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
@@ -148,7 +137,14 @@ class _UpdateBannerState extends State<UpdateBanner> with WidgetsBindingObserver
                       minimumSize: const Size(70, 34),
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                     ),
-                    onPressed: _download,
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => UpdateScreen(
+                          controller: widget.controller,
+                          update: u,
+                        ),
+                      ),
+                    ),
                     child: const Text('تحديث', style: TextStyle(fontSize: 12.5)),
                   ),
                 ],
