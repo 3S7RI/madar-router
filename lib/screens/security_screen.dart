@@ -42,7 +42,10 @@ class SecurityScreen extends StatelessWidget {
       }
     }
     if (c.wifi.guestEnabled && c.wifi.guestPass.length < 8) score -= 10;
-    if (c.activeDnsId == 'default' || c.activeDnsId.isEmpty) score -= 8;
+    // Only a DNS setting the router actually reported can cost score. A value
+    // the app cannot read is shown as unavailable, not counted against him.
+    final dns = c.routerDns;
+    if (dns != null && dns.isEmpty) score -= 8;
     return score.clamp(5, 100);
   }
 
@@ -605,11 +608,11 @@ class SecurityScreen extends StatelessWidget {
           'قوّي باسورد الواي فاي (12 حرف + رمز)',
           MadarColors.warning
         ),
-      if (c.activeDnsId == 'default' || c.activeDnsId.isEmpty)
+      if (c.routerDns == null)
         (
-          Icons.shield_outlined,
-          'فعّل وضع DNS محمي (عائلي أو مكافح التصيد)',
-          MadarColors.warning
+          Icons.help_outline_rounded,
+          'الراوتر مش بيقول إعدادات الـ DNS، فمش قادرين نحسب الجزء ده',
+          p.muted
         ),
       if (!c.wifi.guestEnabled)
         (

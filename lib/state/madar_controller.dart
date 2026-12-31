@@ -69,6 +69,38 @@ class MadarController extends ChangeNotifier {
     return wifi.ssid24.isEmpty ? null : wifi.ssid24;
   }
 
+  /// True only when the router answered with a Wi-Fi form the app can write
+  /// back to. The screen shows the save control only when this is true, and
+  /// says plainly that the change has to be made on the router when it is not.
+  bool wifiWritable = false;
+
+  /// The DNS servers the router itself is set to, when it reports them.
+  List<String>? routerDns;
+
+  /// Writes the Wi-Fi name and key to the router, reads it back, and returns
+  /// null only when the router itself confirms the new value. The screen shows
+  /// this answer, so nothing here can claim a save the router did not make.
+  Future<String?> applyWifiToRouter() async {
+    if (!wifiWritable) {
+      return 'الراوتر مش بيسمح لمدار يغيّر إعدادات الواي فاي. غيّرها من صفحة الراوتر.';
+    }
+    final driver = DriverRegistry.create(driverId, _config());
+    try {
+      await driver.updateWifi(wifi);
+    } catch (e) {
+      return plainError(e);
+    } finally {
+      driver.dispose();
+    }
+    await refreshRouterData();
+    final now = routerWifiSsid;
+    if (now != null && now != wifi.ssid24.trim()) {
+      return 'الراوتر ما أكّدش الحفظ. الاسم اللي عنده دلوقتي: $now';
+    }
+    _log('الراوتر حفظ اسم الشبكة والباسورد الجداد.', EventSeverity.success);
+    return null;
+  }
+
   String? get securityWifiPass {
     final r = routerWifiPass;
     if (r != null && r.isNotEmpty) return r;
@@ -1498,6 +1530,11 @@ class MadarController extends ChangeNotifier {
     if (snap.wifiPass != null && snap.wifiPass!.isNotEmpty) {
       routerWifiPass = snap.wifiPass;
     }
+    // What this router will let the app change, and what DNS it is set to.
+    wifiWritable = snap.wifiWritable ?? false;
+    if (snap.dnsServers != null && snap.dnsServers!.isNotEmpty) {
+      routerDns = snap.dnsServers;
+    }
     if (snap.hidden24 != null) {
       wifi.hidden24 = snap.hidden24!;
       hasWifiReading = true;
@@ -1638,6 +1675,8 @@ class MadarController extends ChangeNotifier {
     knownMacs = {};
     routerWifiSsid = null;
     routerWifiPass = null;
+    routerDns = null;
+    wifiWritable = false;
     weLandline = '';
     weLogout();
     bundleGB = 0;

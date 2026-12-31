@@ -306,9 +306,15 @@ class _NetworkScreenState extends State<NetworkScreen> {
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: QrImageView(
+                    // What the router itself reports first, so the sharing
+                    // code is real even when nothing was typed here.
                     data: MadarQrCrypto.encode(
-                      ssid: w.guestEnabled ? w.guestSsid : w.ssid24,
-                      password: w.guestEnabled ? w.guestPass : w.pass24,
+                      ssid: w.guestEnabled
+                          ? w.guestSsid
+                          : (c.securityWifiSsid ?? w.ssid24),
+                      password: w.guestEnabled
+                          ? w.guestPass
+                          : (c.securityWifiPass ?? w.pass24),
                     ),
                     size: 196,
                     backgroundColor: Colors.white,
@@ -316,7 +322,7 @@ class _NetworkScreenState extends State<NetworkScreen> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  w.guestEnabled ? w.guestSsid : w.ssid24,
+                  w.guestEnabled ? w.guestSsid : (c.securityWifiSsid ?? w.ssid24),
                   textDirection: TextDirection.ltr,
                   style: const TextStyle(
                     fontSize: 15,
@@ -347,20 +353,39 @@ class _NetworkScreenState extends State<NetworkScreen> {
                   ],
                 ),
                 const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    onPressed: () {
-                      c.saveWifiSettings();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('تم حفظ وتطبيق إعدادات الواي فاي'),
+                if (c.wifiWritable)
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: () async {
+                        final messenger = ScaffoldMessenger.of(context);
+                        messenger.showSnackBar(const SnackBar(
+                          content: Text('بنكتب الإعدادات في الراوتر...'),
+                        ));
+                        final err = await c.applyWifiToRouter();
+                        messenger.showSnackBar(SnackBar(
+                          content: Text(
+                            err ?? 'الراوتر حفظ الإعدادات الجديدة وأكّدها.',
+                          ),
+                        ));
+                      },
+                      child: const Text('حفظ في الراوتر'),
+                    ),
+                  )
+                else
+                  Row(
+                    children: [
+                      Icon(Icons.lock_outline_rounded,
+                          size: 16, color: style.muted),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'الراوتر ده مش بيسمح لمدار يغيّر إعدادات الواي فاي، فالتعديل من صفحة الراوتر.',
+                          style: TextStyle(fontSize: 11.5, color: style.muted),
                         ),
-                      );
-                    },
-                    child: const Text('حفظ إعدادات الواي فاي'),
+                      ),
+                    ],
                   ),
-                ),
               ],
             ),
           ),
@@ -418,6 +443,44 @@ class _NetworkScreenState extends State<NetworkScreen> {
           ),
         ),
         const SizedBox(height: 12),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'الـ DNS اللي الراوتر شغال بيه',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  c.routerDns == null
+                      ? 'غير متاح — الراوتر مش بيقول إعدادات الـ DNS بتاعته.'
+                      : c.routerDns!.join(' • '),
+                  textDirection: c.routerDns == null
+                      ? TextDirection.rtl
+                      : TextDirection.ltr,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: c.routerDns == null
+                        ? Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6)
+                        : Theme.of(context).colorScheme.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'مدار مش بيغيّر DNS الراوتر على الموديل ده. القايمة تحت للقياس والمقارنة، والتغيير من صفحة الراوتر.',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.65),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
         for (final p in kDnsPresets) ...[
           Card(
             shape: RoundedRectangleBorder(
@@ -429,11 +492,19 @@ class _NetworkScreenState extends State<NetworkScreen> {
             ),
             child: InkWell(
               borderRadius: BorderRadius.circular(c.palette.cardRadius),
+              // Nothing is switched on here: this model does not take a DNS
+              // write from the app, and a tap that said "activated" was a lie.
               onTap: () {
-                c.applyDns(p.id);
-                ScaffoldMessenger.of(
-                  context,
-                ).showSnackBar(SnackBar(content: Text('تم تفعيل ${p.name}')));
+                final ms = c.dnsPings[p.id];
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      ms == null
+                          ? '${p.name}: ${p.primary} — اعمل فحص البينج عشان تعرف سرعته.'
+                          : '${p.name}: ${p.primary} — ${ms}ms. التغيير من صفحة الراوتر.',
+                    ),
+                  ),
+                );
               },
               child: Padding(
                 padding: const EdgeInsets.all(16),

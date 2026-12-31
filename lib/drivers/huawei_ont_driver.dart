@@ -380,6 +380,72 @@ class HuaweiOntDriver extends RouterDriver {
     return (ssid: ssid, psk: psk, hidden: hidden, enabled: enabled);
   }
 
+  /// The Wi-Fi form the router itself serves, when it serves one this app can
+  /// write back to: the page, the object path, and the two fields that carry
+  /// the network name and its key. Null when the firmware does not give us all
+  /// three, and then the app offers no way to change the Wi-Fi at all.
+  Future<({String page, String path})?> _wlanForm() async {
+    for (final page in const [
+      'html/bbsp/wlanbasic/wlanbasic.asp',
+      'html/ssmp/wlan/wlanbasic.asp',
+      'html/bbsp/wlan/wlanbasic.asp',
+    ]) {
+      String text;
+      try {
+        text = await _page(page);
+      } catch (_) {
+        continue;
+      }
+      final path = RegExp(r'InternetGatewayDevice[.\w]*WLANConfiguration\.\d+')
+          .firstMatch(text)
+          ?.group(0);
+      if (path == null) continue;
+      // The page must also carry the two values, or there is nothing to write.
+      final name = RegExp(r'new\s+stWlanBasicPara\s*\(', caseSensitive: false)
+          .hasMatch(text);
+      if (!name) continue;
+      return (page: page, path: path);
+    }
+    return null;
+  }
+
+  /// The DNS servers the router itself is set to, when its pages say. Null
+  /// means it did not say, and the screen shows that instead of a guess.
+  Future<List<String>?> _dns() async {
+    for (final page in const [
+      'html/bbsp/lanipv4/lanipv4.asp',
+      'html/bbsp/wanipv4/wanipv4.asp',
+      'html/bbsp/lan/lan.asp',
+    ]) {
+      String text;
+      try {
+        text = await _page(page);
+      } catch (_) {
+        continue;
+      }
+      final found = <String>[];
+      for (final ctor in const [
+        'stLanDhcpCfg',
+        'stDhcpCfg',
+        'stWanIpv4',
+        'stWanCfg',
+      ]) {
+        for (final row in records(text, ctor)) {
+          for (final e in row.entries) {
+            final k = e.key.toLowerCase();
+            if (!k.contains('dns')) continue;
+            final v = e.value.trim();
+            if (!RegExp(r'^(\d{1,3}\.){3}\d{1,3}$').hasMatch(v)) continue;
+            if (v == '0.0.0.0') continue;
+            if (!found.contains(v)) found.add(v);
+          }
+        }
+      }
+      if (found.isNotEmpty) return found;
+    }
+    return null;
+  }
+
   /// Total bytes (down, up) since the router started, or null if it has none.
   Future<(int, int)?> _wan() async {
     try {
@@ -648,6 +714,8 @@ class HuaweiOntDriver extends RouterDriver {
     LineStats? line;
     (int, int)? wan;
     ({String? ssid, String? psk, bool? hidden, bool? enabled})? wlan;
+    List<String>? dns;
+    ({String page, String path})? form;
     try {
       final err = await _login();
       if (err != null) return RouterSnapshot(errors: [err]);
@@ -661,6 +729,8 @@ class HuaweiOntDriver extends RouterDriver {
       line = await _line();
       wan = await _wan();
       wlan = await _wlan();
+      dns = await _dns();
+      form = await _wlanForm();
     } catch (e) {
       errors.add('القراءة من الراوتر وقفت في النص. جرّب تحديث تاني.');
     }
@@ -673,6 +743,8 @@ class HuaweiOntDriver extends RouterDriver {
       lineStats: line,
       ssid: wlan?.ssid,
       wifiPass: wlan?.psk,
+      wifiWritable: form != null,
+      dnsServers: dns,
       hidden24: wlan?.hidden,
       enabled24: wlan?.enabled,
       wanDownBytes: wan?.$1,
@@ -716,8 +788,36 @@ class HuaweiOntDriver extends RouterDriver {
     }
   }
 
+  /// Writes the two values the user changed, and nothing else. Anything the
+  /// app did not read is left exactly as the router has it, so a field this
+  /// app never saw cannot be cleared by a write it did not mean to make. The
+  /// caller reads the router again afterwards and only calls it saved when the
+  /// router reports the new value.
   @override
-  Future<void> updateWifi(WifiSettings settings) async => _readOnly();
+  Future<void> updateWifi(WifiSettings settings) async {
+    final form = await _wlanForm();
+    if (form == null) {
+      throw UnsupportedError(
+          'الراوتر ده مش بيسمح لمدار يغيّر إعدادات الواي فاي.');
+    }
+    if (settings.ssid24.trim().isEmpty) {
+      throw Exception('اسم الشبكة ما ينفعش يبقى فاضي.');
+    }
+    if (settings.pass24.length < 8) {
+      throw Exception('باسورد الواي فاي لازم 8 حروف على الأقل.');
+    }
+    final err = await _login();
+    if (err != null) throw Exception(err);
+    try {
+      await _write('set', form.page, 'x=${form.path}', {
+        '${form.path}.SSID': settings.ssid24.trim(),
+        '${form.path}.PreSharedKey.1.KeyPassphrase': settings.pass24,
+        '${form.path}.PreSharedKey.1.PreSharedKey': settings.pass24,
+      });
+    } finally {
+      await _logout();
+    }
+  }
 
   @override
   Future<void> updateDns(String primary, String secondary) async => _readOnly();

@@ -441,6 +441,8 @@ class RouterSnapshot {
     this.lineStats,
     this.ssid,
     this.wifiPass,
+    this.wifiWritable,
+    this.dnsServers,
     this.guestSsid,
     this.guestEnabled,
     this.wanDownBytes,
@@ -459,6 +461,15 @@ class RouterSnapshot {
   /// The Wi-Fi key the router itself reports, when the firmware lets it be
   /// read. Null means the router did not say, which is shown as unknown.
   final String? wifiPass;
+
+  /// True only when this router answered with a Wi-Fi form the app can write
+  /// back to. Null or false means it cannot, and the app hides the control
+  /// instead of showing a button that pretends to save.
+  final bool? wifiWritable;
+
+  /// The DNS servers the router itself is configured with, when it reports
+  /// them. Null means it did not say.
+  final List<String>? dnsServers;
   final String? guestSsid;
   final bool? guestEnabled;
   final int? wanDownBytes;
