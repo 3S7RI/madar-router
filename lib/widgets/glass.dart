@@ -183,12 +183,9 @@ class _LiquidOrbState extends State<LiquidOrb>
                   ),
                   child: const SizedBox.expand(),
                 ),
-                AnimatedBuilder(
-                  animation: _waves,
-                  builder: (_, _) => CustomPaint(
-                    size: Size(size, size),
-                    painter: _OrbPainter(style, fraction, _waves.value),
-                  ),
+                CustomPaint(
+                  size: Size(size, size),
+                  painter: _OrbPainter(style, fraction, _waves),
                 ),
                 if (showLabels)
                 Transform.translate(
@@ -245,7 +242,11 @@ class _LiquidOrbState extends State<LiquidOrb>
 }
 
 class _OrbPainter extends CustomPainter {
-  _OrbPainter(this.style, this.fraction, this.phase);
+  /// Repaints come from the ticker itself, so a frame of water costs one paint
+  /// and nothing else: no widget rebuild, no layout, no painter allocation.
+  _OrbPainter(this.style, this.fraction, Animation<double> waves)
+      : phase = waves.value,
+        super(repaint: waves);
 
   final MadarStyle style;
   final double fraction;
@@ -313,7 +314,6 @@ class _OrbPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _OrbPainter old) =>
-      old.phase != phase || old.fraction != fraction ||
       old.fraction != fraction || old.style != style;
 }
 
@@ -447,7 +447,7 @@ class GlassBar extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(32),
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+        filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
         child: Container(
           height: 64,
           decoration: BoxDecoration(

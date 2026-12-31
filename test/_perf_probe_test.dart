@@ -38,5 +38,10 @@ void main() {
     t.stop();
     debugPrint('PUMP60_MS ${t.elapsedMilliseconds} PER_FRAME_MS ${(t.elapsedMilliseconds / 60).toStringAsFixed(3)}');
     debugPrint('ACTIVE_TICKERS_AFTER ${tester.binding.transientCallbackCount}');
+
+    // Who rebuilds on a frame where only the water moved?
+    debugPrintRebuildDirtyWidgets = true;
+    await tester.pump(const Duration(milliseconds: 16));
+    debugPrintRebuildDirtyWidgets = false;
   });
 }

@@ -87,7 +87,7 @@ class MadarStyles {
     glassAlpha: 0.08,
     glassBorder: 0.18,
     glassRadius: 24,
-    blurSigma: 14,
+    blurSigma: 22,
   );
 
   static const orchid = MadarStyle(
@@ -111,7 +111,7 @@ class MadarStyles {
     glassAlpha: 0.12,
     glassBorder: 0.24,
     glassRadius: 26,
-    blurSigma: 18,
+    blurSigma: 32,
   );
 
   static const emerald = MadarStyle(
@@ -135,7 +135,7 @@ class MadarStyles {
     glassAlpha: 0.07,
     glassBorder: 0.15,
     glassRadius: 22,
-    blurSigma: 13,
+    blurSigma: 20,
   );
 
   static const frost = MadarStyle(
@@ -159,7 +159,7 @@ class MadarStyles {
     glassAlpha: 0.10,
     glassBorder: 0.14,
     glassRadius: 26,
-    blurSigma: 16,
+    blurSigma: 28,
   );
 
   static const copper = MadarStyle(
@@ -183,7 +183,7 @@ class MadarStyles {
     glassAlpha: 0.10,
     glassBorder: 0.20,
     glassRadius: 24,
-    blurSigma: 15,
+    blurSigma: 24,
   );
 
   static const List<MadarStyle> all = [cobalt, orchid, emerald, frost, copper];
