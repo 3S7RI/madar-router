@@ -7,6 +7,7 @@ import '../widgets/glass.dart';
 import '../widgets/madar_lockup.dart';
 import '../services/updater.dart';
 import 'support_screen.dart';
+import 'update_screen.dart';
 
 /// Settings page: link to the themes page, general, router and data.
 /// The app icon and the name «مدَار» stay fixed in every theme.
@@ -167,7 +168,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 },
               ),
               const Divider(height: 1),
-              _UpdateTile(),
+              _UpdateTile(controller: widget.controller),
               const Divider(height: 1),
               ListTile(
                 leading: Icon(
@@ -391,7 +392,8 @@ class _StyleCard extends StatelessWidget {
 /// "Check for updates" in Settings: a manual pull for the same release the
 /// banner watches.
 class _UpdateTile extends StatefulWidget {
-  const _UpdateTile();
+  const _UpdateTile({required this.controller});
+  final MadarController controller;
 
   @override
   State<_UpdateTile> createState() => _UpdateTileState();
@@ -412,10 +414,13 @@ class _UpdateTileState extends State<_UpdateTile> {
       );
       return;
     }
-    final problem = await Updater.install(u, (_) {});
+    // The same screen the banner opens, so both start the same flow.
     if (!mounted) return;
-    messenger.showSnackBar(
-      SnackBar(content: Text(problem ?? 'نزّلنا الإصدار ${u.code}، كمّل التثبيت من الشاشة.')),
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => UpdateScreen(controller: widget.controller, update: u),
+      ),
     );
   }
 

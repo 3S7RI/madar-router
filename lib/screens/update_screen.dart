@@ -26,7 +26,7 @@ class UpdateScreen extends StatefulWidget {
 }
 
 class _UpdateScreenState extends State<UpdateScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final AnimationController _motion = AnimationController(
     vsync: this,
     duration: const Duration(seconds: 3),
@@ -40,13 +40,42 @@ class _UpdateScreenState extends State<UpdateScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _run();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _motion.dispose();
     super.dispose();
+  }
+
+  /// Coming back from the permission screen: if the file is already finished,
+  /// hand it straight to the installer instead of downloading it again.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    _handOverIfReady();
+  }
+
+  Future<void> _handOverIfReady() async {
+    if (_working) return;
+    final file = await Updater.finishedApk(widget.update);
+    if (file == null || !mounted) return;
+    setState(() {
+      _working = true;
+      _error = null;
+    });
+    final problem = await Updater.handOver(widget.update, file);
+    if (!mounted) return;
+    setState(() {
+      _working = false;
+      _error = problem;
+    });
+    if (problem == null && Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    }
   }
 
   /// Downloads with the bytes the network actually delivers, then hands the

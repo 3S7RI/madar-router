@@ -154,8 +154,28 @@ class Updater {
   static Future<File?> downloadApk(
     MadarUpdate update,
     void Function(int got, int total) onBytes,
-  ) =>
-      _download(update, onBytes);
+  ) async {
+    // A finished download is kept per version and used as it is. This is what
+    // makes coming back from the permission screen go straight to the
+    // installer instead of starting over.
+    final already = await finishedApk(update);
+    if (already != null) return already;
+    return _download(update, onBytes);
+  }
+
+  /// The finished APK for this version, if it is already on disk.
+  static Future<File?> finishedApk(MadarUpdate update) async {
+    try {
+      final dir = Directory('${(await getTemporaryDirectory()).path}/updates');
+      final done = File('${dir.path}/$_asset-${update.code}.apk');
+      if (!await done.exists()) return null;
+      final len = await done.length();
+      // A renamed file is a complete one; anything tiny is a leftover.
+      return len > 1024 * 1024 ? done : null;
+    } catch (_) {
+      return null;
+    }
+  }
 
   /// Hands a finished download to Android's installer. Returns a plain
   /// sentence when it could not, null when the installer took over.
@@ -201,8 +221,8 @@ class Updater {
   ) async {
     final dir = Directory('${(await getTemporaryDirectory()).path}/updates');
     await dir.create(recursive: true);
-    final part = File('${dir.path}/$_asset.part');
-    final done = File('${dir.path}/$_asset');
+    final part = File('${dir.path}/$_asset-${update.code}.part');
+    final done = File('${dir.path}/$_asset-${update.code}.apk');
 
     for (var attempt = 1; attempt <= 3; attempt++) {
       final have = await part.exists() ? await part.length() : 0;
@@ -231,11 +251,18 @@ class Updater {
         if (!resuming && have > 0) await part.writeAsBytes(const []);
         sink = part.openWrite(mode: resuming ? FileMode.append : FileMode.write);
         onBytes(got, total);
-        await for (final chunk in res.timeout(const Duration(seconds: 45))) {
+        var lastReport = 0;
+        await for (final chunk in res) {
           sink.add(chunk);
           got += chunk.length;
-          onBytes(got, total);
+          // Report at most four times a second: a setState per chunk is what
+          // made the download crawl.
+          if (got - lastReport >= 256 * 1024) {
+            lastReport = got;
+            onBytes(got, total);
+          }
         }
+        onBytes(got, total);
         await sink.flush();
         await sink.close();
         sink = null;
