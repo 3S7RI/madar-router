@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:madar_app/main.dart';
+import 'package:madar_app/models/network_models.dart';
 import 'package:madar_app/screens/security_screen.dart';
 import 'package:madar_app/state/madar_controller.dart';
 import 'package:material_ui/material_ui.dart';
@@ -45,6 +46,28 @@ void main() {
     tester.view.devicePixelRatio = 3;
 
     final controller = MadarController(loadPersisted: false);
+    // Demo values so the screens are not empty.
+    controller
+      ..routerModel = 'Huawei DN8245V'
+      ..members = []
+      ..bundleGB = 200
+      ..bundleUsedGB = 92
+      ..lastReadAt = DateTime(2027, 1, 1, 21, 30)
+      ..hasSpeedReading = true
+      ..liveDownMbps = 18.4
+      ..liveUpMbps = 3.2
+      ..hasLineReading = true
+      ..realLineStats = const LineStats(
+        snrDown: 16.2,
+        snrUp: 14.8,
+        attenuationDown: 12.4,
+        attenuationUp: 7.2,
+        syncDownMbps: 30.2,
+        syncUpMbps: 3.1,
+        maxDownMbps: 54.6,
+        crcErrors: 18,
+        uptimeHours: 120,
+      );
     final key = GlobalKey();
     await tester.pumpWidget(RepaintBoundary(
         key: key, child: MadarApp(controller: controller, skipIntro: true)));
