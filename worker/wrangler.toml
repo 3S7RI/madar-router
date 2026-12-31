@@ -1,0 +1,5 @@
+name = "madar-license"
+main = "madar-license.js"
+compatibility_date = "2026-12-01"
+
+# Nothing else: no KV, no D1, no queue, no cron. One route, a few constants.
