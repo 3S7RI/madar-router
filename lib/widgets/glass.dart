@@ -244,15 +244,23 @@ class _LiquidOrbState extends State<LiquidOrb>
 class _OrbPainter extends CustomPainter {
   /// Repaints come from the ticker itself, so a frame of water costs one paint
   /// and nothing else: no widget rebuild, no layout, no painter allocation.
-  _OrbPainter(this.style, this.fraction, Animation<double> waves)
-      : phase = waves.value,
-        super(repaint: waves);
+  /// The ticker's value is read inside paint: a phase captured when the painter
+  /// was built would freeze at the value it had on the last rebuild, and the
+  /// surface would only move when the card happened to rebuild.
+  _OrbPainter(this.style, this.fraction, this.waves) : super(repaint: waves);
 
   final MadarStyle style;
   final double fraction;
+  final Animation<double> waves;
 
-  /// 0 to 1 around the wave cycle.
-  final double phase;
+  /// 0 to 1 around the wave cycle, read fresh on every frame.
+  double get phase => waves.value;
+
+  /// The fill and the outline do not change from frame to frame, so they are
+  /// built once per size instead of once per frame.
+  Shader? _fill;
+  Size? _fillSize;
+  Paint? _stroke;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -274,18 +282,18 @@ class _OrbPainter extends CustomPainter {
       ..lineTo(size.width, size.height)
       ..lineTo(0, size.height)
       ..close();
-    canvas.drawPath(
-      wave,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            style.accent.withValues(alpha: 0.80),
-            style.accentDeep.withValues(alpha: 0.90),
-          ],
-        ).createShader(Offset.zero & size),
-    );
+    if (_fill == null || _fillSize != size) {
+      _fillSize = size;
+      _fill = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          style.accent.withValues(alpha: 0.80),
+          style.accentDeep.withValues(alpha: 0.90),
+        ],
+      ).createShader(Offset.zero & size);
+    }
+    canvas.drawPath(wave, Paint()..shader = _fill);
     // A soft highlight travelling along the swell, so the surface catches
     // light as it moves. One more draw of the same path, nothing else.
     final shift = (phase * 2) % 1.0;
@@ -305,10 +313,10 @@ class _OrbPainter extends CustomPainter {
     );
     canvas.drawPath(
       wave,
-      Paint()
+      _stroke ??= (Paint()
         ..color = style.ink.withValues(alpha: 0.35)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2,
+        ..strokeWidth = 1.2),
     );
   }
 
@@ -391,14 +399,21 @@ class SpeedColumns extends StatelessWidget {
                   width: 0.8,
                 ),
               ),
-              child: Align(
-                alignment: Alignment.bottomCenter,
-                child: FractionallySizedBox(
-                  heightFactor: f,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: color,
-                      borderRadius: BorderRadius.circular(10),
+              // The column rises to a new figure instead of snapping to it, so
+              // a reading that moves does not read as a glitch.
+              child: TweenAnimationBuilder<double>(
+                tween: Tween<double>(begin: f, end: f),
+                duration: const Duration(milliseconds: 600),
+                curve: Curves.easeOutCubic,
+                builder: (context, value, _) => Align(
+                  alignment: Alignment.bottomCenter,
+                  child: FractionallySizedBox(
+                    heightFactor: value,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: color,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                     ),
                   ),
                 ),

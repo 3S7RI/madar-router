@@ -281,6 +281,105 @@ class HuaweiOntDriver extends RouterDriver {
     return byMac.values.toList();
   }
 
+  /// The router's own Wi-Fi settings, from the page its web UI reads. The page
+  /// names its own fields, so they are looked up by name instead of by
+  /// position; a firmware that keeps the key out of the page reports nothing
+  /// here, and then nothing is shown.
+  Future<({String? ssid, String? psk, bool? hidden, bool? enabled})?> _wlan() async {
+    String? ssid;
+    String? psk;
+    bool? hidden;
+    bool? enabled;
+    for (final path in const [
+      'html/bbsp/wlanbasic/wlanbasic.asp',
+      'html/ssmp/wlan/wlanbasic.asp',
+      'html/bbsp/wlan/wlanbasic.asp',
+    ]) {
+      String text;
+      try {
+        text = await _page(path);
+      } catch (_) {
+        continue;
+      }
+      // Fields the page declares as constructor parameters, then form inputs,
+      // then plain script variables: whichever this firmware uses. A field is
+      // looked for by its exact name first, so "ssid" cannot pick up "HideSSID".
+      String? field(List<String> names, {bool exact = false}) {
+        final key = names.join('|');
+        bool hits(String k) => exact ? names.contains(k) : names.any(k.contains);
+        for (final ctor in const [
+          'stWlanBasicPara',
+          'stWlanBasic',
+          'WlanBasicPara',
+          'stWlanBasicInfo',
+        ]) {
+          for (final row in records(text, ctor)) {
+            for (final e in row.entries) {
+              if (!hits(e.key.toLowerCase())) continue;
+              final v = e.value.trim();
+              if (v.isNotEmpty && v != '--') return v;
+            }
+          }
+        }
+        final input = RegExp(
+          '(?:name|id)="(?:$key)"[^>]*?value="([^"]*)"',
+          caseSensitive: false,
+        ).firstMatch(text);
+        if (input != null) return input.group(1)!.trim();
+        final flipped = RegExp(
+          'value="([^"]*)"[^>]*?(?:name|id)="(?:$key)"',
+          caseSensitive: false,
+        ).firstMatch(text);
+        if (flipped != null) return flipped.group(1)!.trim();
+        for (final name in names) {
+          final v = RegExp(
+            'var\\s+$name\\s*=\\s*["\']([^"\']*)["\']',
+            caseSensitive: false,
+          ).firstMatch(text);
+          if (v != null) return v.group(1)!.trim();
+        }
+        return null;
+      }
+
+      bool usable(String? v) =>
+          v != null &&
+          v.isNotEmpty &&
+          v != '0' &&
+          v != '1' &&
+          v != '--' &&
+          v.toLowerCase() != 'true' &&
+          v.toLowerCase() != 'false';
+
+      final name = field(const ['ssid'], exact: true) ??
+          field(const ['ssidname', 'wlanssid'], exact: true);
+      final key = field(const [
+        'wpapresharedkey',
+        'wpapskkey',
+        'pskkey',
+        'presharedkey',
+        'wpapsk',
+        'passphrase',
+        'wpakey',
+      ]);
+      // A name is a name and a key is a key: anything that cannot be one is
+      // thrown away rather than shown.
+      if (usable(name) && name!.length <= 32) ssid ??= name;
+      if (usable(key) && key!.length >= 8 && key.length <= 63) psk ??= key;
+      final hide = field(const ['hidessid', 'ssidhide', 'ssidbroadcast', 'ssidadvertisement']);
+      if (hide != null) {
+        hidden ??= hide == '1' || hide.toLowerCase() == 'true';
+      }
+      final on = field(const ['wlanenable', 'wlaneenable', 'enable'], exact: true);
+      if (on != null && (on == '0' || on == '1')) enabled ??= on == '1';
+      // Another page can still hold the key when this one only had the name.
+      if (ssid != null && psk != null) break;
+    }
+    if (ssid == null && psk == null && hidden == null && enabled == null) {
+      return null;
+    }
+    return (ssid: ssid, psk: psk, hidden: hidden, enabled: enabled);
+  }
+
   /// Total bytes (down, up) since the router started, or null if it has none.
   Future<(int, int)?> _wan() async {
     try {
@@ -548,6 +647,7 @@ class HuaweiOntDriver extends RouterDriver {
     var devices = <NetworkDevice>[];
     LineStats? line;
     (int, int)? wan;
+    ({String? ssid, String? psk, bool? hidden, bool? enabled})? wlan;
     try {
       final err = await _login();
       if (err != null) return RouterSnapshot(errors: [err]);
@@ -560,6 +660,7 @@ class HuaweiOntDriver extends RouterDriver {
       }
       line = await _line();
       wan = await _wan();
+      wlan = await _wlan();
     } catch (e) {
       errors.add('القراءة من الراوتر وقفت في النص. جرّب تحديث تاني.');
     }
@@ -570,6 +671,10 @@ class HuaweiOntDriver extends RouterDriver {
       model: 'Huawei DN8245V',
       devices: devices,
       lineStats: line,
+      ssid: wlan?.ssid,
+      wifiPass: wlan?.psk,
+      hidden24: wlan?.hidden,
+      enabled24: wlan?.enabled,
       wanDownBytes: wan?.$1,
       wanUpBytes: wan?.$2,
       errors: errors,

@@ -76,8 +76,8 @@ class _DeviceSheetState extends State<_DeviceSheet> {
       builder: (ctx) => AlertDialog(
         title: Text('مسح ${d.name}؟'),
         content: Text(d.blocked || d.limitMbps > 0
-            ? 'هيتشال الحظر وتحديد السرعة من الراوتر، ويتمسح من القايمة.'
-            : 'هيتمسح من القايمة، ولو اتصل تاني هيظهر من جديد.'),
+            ? 'هيتشال الحظر وتحديد السرعة من الراوتر، ويتمسح من القايمة ويفضل مختفي حتى لو رجع اتصل.'
+            : 'هيتمسح من القايمة ويفضل مختفي حتى لو رجع اتصل بالشبكة.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('مسح')),

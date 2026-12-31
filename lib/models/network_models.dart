@@ -440,6 +440,7 @@ class RouterSnapshot {
     this.devices = const [],
     this.lineStats,
     this.ssid,
+    this.wifiPass,
     this.guestSsid,
     this.guestEnabled,
     this.wanDownBytes,
@@ -454,6 +455,10 @@ class RouterSnapshot {
   final List<NetworkDevice> devices;
   final LineStats? lineStats;
   final String? ssid;
+
+  /// The Wi-Fi key the router itself reports, when the firmware lets it be
+  /// read. Null means the router did not say, which is shown as unknown.
+  final String? wifiPass;
   final String? guestSsid;
   final bool? guestEnabled;
   final int? wanDownBytes;

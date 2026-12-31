@@ -30,11 +30,16 @@ class SecurityScreen extends StatelessWidget {
     var score = 100;
     score -= c.intruders.length * 15;
     if (!c.intruderAlertsEnabled) score -= 10;
-    final pass = passwordScore(c.wifi.pass24);
-    if (pass < 50) {
-      score -= 20;
-    } else if (pass < 75) {
-      score -= 10;
+    // A password the router never reported is not a weak password: nothing is
+    // taken off for what was never measured.
+    final key = c.securityWifiPass;
+    if (key != null) {
+      final pass = passwordScore(key);
+      if (pass < 50) {
+        score -= 20;
+      } else if (pass < 75) {
+        score -= 10;
+      }
     }
     if (c.wifi.guestEnabled && c.wifi.guestPass.length < 8) score -= 10;
     if (c.activeDnsId == 'default' || c.activeDnsId.isEmpty) score -= 8;
@@ -475,17 +480,23 @@ class SecurityScreen extends StatelessWidget {
   Widget _password(BuildContext context) {
     final c = controller;
     final p = c.palette;
-    final score = passwordScore(c.wifi.pass24);
-    final color = score >= 75
-        ? MadarColors.success
-        : score >= 50
-            ? MadarColors.warning
-            : MadarColors.error;
+    // Straight from the router. Nothing here waits for a field on another
+    // screen to be filled in.
+    final key = c.securityWifiPass;
+    final known = key != null;
+    final score = known ? passwordScore(key) : 0;
+    final color = !known
+        ? p.muted
+        : score >= 75
+            ? MadarColors.success
+            : score >= 50
+                ? MadarColors.warning
+                : MadarColors.error;
     final tips = <String>[
-      if (c.wifi.pass24.length < 12) 'خلي الباسورد 12 حرف على الأقل',
-      if (!RegExp(r'[A-Z]').hasMatch(c.wifi.pass24)) 'ضيف حرف كابيتال',
-      if (!RegExp(r'[0-9]').hasMatch(c.wifi.pass24)) 'ضيف أرقام',
-      if (!RegExp(r'[^A-Za-z0-9]').hasMatch(c.wifi.pass24)) 'ضيف رمز مثل @ أو #',
+      if (known && key.length < 12) 'خلي الباسورد 12 حرف على الأقل',
+      if (known && !RegExp(r'[A-Z]').hasMatch(key)) 'ضيف حرف كابيتال',
+      if (known && !RegExp(r'[0-9]').hasMatch(key)) 'ضيف أرقام',
+      if (known && !RegExp(r'[^A-Za-z0-9]').hasMatch(key)) 'ضيف رمز مثل @ أو #',
     ];
     return Card(
       child: Padding(
@@ -496,18 +507,33 @@ class SecurityScreen extends StatelessWidget {
             SectionTitle(
               'قوة باسورد الواي فاي',
               trailing: SoftPill(
-                label: score >= 75
-                    ? 'قوي'
-                    : score >= 50
-                        ? 'متوسط'
-                        : 'ضعيف',
+                label: !known
+                    ? 'مش مقروء'
+                    : score >= 75
+                        ? 'قوي'
+                        : score >= 50
+                            ? 'متوسط'
+                            : 'ضعيف',
                 color: color,
               ),
             ),
             const SizedBox(height: 6),
             MeterBar(fraction: score / 100, color: color, track: p.cardAlt, height: 10),
             const SizedBox(height: 10),
-            if (tips.isEmpty)
+            if (!known)
+              Row(
+                children: [
+                  Icon(Icons.help_outline_rounded, size: 16, color: p.muted),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'الراوتر مش بيقول باسورد الواي فاي، فمفيش حاجة تتقاس. أول ما يقراه مدار من الراوتر هيتحسب هنا لوحده.',
+                      style: TextStyle(fontSize: 11.5, height: 1.45, color: p.muted),
+                    ),
+                  ),
+                ],
+              )
+            else if (tips.isEmpty)
               Row(
                 children: [
                   const Icon(Icons.check_circle_rounded,
@@ -573,7 +599,7 @@ class SecurityScreen extends StatelessWidget {
           'شغّل تنبيه الدخلاء من الإعدادات',
           MadarColors.warning
         ),
-      if (passwordScore(c.wifi.pass24) < 75)
+      if (c.securityWifiPass != null && passwordScore(c.securityWifiPass!) < 75)
         (
           Icons.password_rounded,
           'قوّي باسورد الواي فاي (12 حرف + رمز)',

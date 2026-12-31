@@ -53,6 +53,28 @@ class MadarController extends ChangeNotifier {
   /// True only after the router itself reported its Wi-Fi settings. Until then
   /// the Wi-Fi screen says the state is unknown instead of showing a default.
   bool hasWifiReading = false;
+
+  /// What the router itself says the network is called and what key it uses.
+  /// Null means the router did not say, and then the protection screen shows
+  /// that it does not know instead of grading a password it never saw.
+  String? routerWifiSsid;
+  String? routerWifiPass;
+
+  /// The name and the key the protection screen reads: the router's own
+  /// answer first, and only what the user saved if the router says nothing.
+  /// It never depends on a field still being typed on another screen.
+  String? get securityWifiSsid {
+    final r = routerWifiSsid;
+    if (r != null && r.isNotEmpty) return r;
+    return wifi.ssid24.isEmpty ? null : wifi.ssid24;
+  }
+
+  String? get securityWifiPass {
+    final r = routerWifiPass;
+    if (r != null && r.isNotEmpty) return r;
+    return wifi.pass24.isEmpty ? null : wifi.pass24;
+  }
+
   bool hasLineReading = false;
   bool hasDevicesReading = false;
   bool loginFailed = false;
@@ -699,11 +721,17 @@ class MadarController extends ChangeNotifier {
   Map<String, String> customKinds = {};
   Set<String> hiddenMacs = {};
 
+  /// Every MAC this install has ever seen on the network, or that the user
+  /// said is theirs. A device on this list is never called a stranger; only a
+  /// MAC that shows up for the first time can be.
+  Set<String> knownMacs = {};
+
   void renameDevice(String mac, String name) {
     final d = devices.where((x) => x.mac == mac).firstOrNull;
     if (d == null) return;
     if (name.trim().isNotEmpty) d.name = name.trim();
     customNames[mac] = d.name;
+    knownMacs.add(mac);
     d.unknown = false;
     _saveToDisk();
     notifyListeners();
@@ -958,14 +986,17 @@ class MadarController extends ChangeNotifier {
     _monitor = Timer.periodic(const Duration(seconds: 4), (_) => _poll());
   }
 
-  Future<void> _stopMonitor() async {
+  /// Stops the counter polling. [keepReading] leaves the last measured speed on
+  /// the card: a refresh that stops the poll for a second is not a reason to
+  /// turn the number into a dash and start again from nothing.
+  Future<void> _stopMonitor({bool keepReading = false}) async {
     _monitor?.cancel();
     _monitor = null;
     _pollFailures = 0;
     _speedSamples.clear();
     // Nothing is being measured any more, so the card must not keep showing
     // the last number as if it were the speed now.
-    hasSpeedReading = false;
+    if (!keepReading) hasSpeedReading = false;
     await _resetLive();
   }
 
@@ -984,7 +1015,11 @@ class MadarController extends ChangeNotifier {
   /// again instead of leaving the card dead.
   Future<void> onAppResumed() async {
     if (!registered) return;
-    await _stopMonitor();
+    // A number from a moment ago is still the speed; one from an hour in the
+    // background is not, so it goes and the first fresh read replaces it.
+    final fresh = _speedAt != null &&
+        DateTime.now().difference(_speedAt!) < const Duration(minutes: 2);
+    await _stopMonitor(keepReading: fresh);
     _startMonitor();
     startAutoRefresh();
     await refreshEverything();
@@ -1013,7 +1048,9 @@ class MadarController extends ChangeNotifier {
       // next tick signs in again, and only give up if it keeps failing.
       await _resetLive();
       _pollFailures++;
-      if (_pollFailures >= 5) {
+      // A router that keeps refusing is a real stop, not a hiccup: a handful of
+      // failed reads in a row would have emptied the card on every refresh.
+      if (_pollFailures >= 10) {
         await _stopMonitor();
       }
     } finally {
@@ -1021,14 +1058,20 @@ class MadarController extends ChangeNotifier {
     }
   }
 
-  /// The last minute of WAN counter reads: when, and the two totals.
+  /// The last twenty seconds of WAN counter reads: when, and the two totals.
   final List<(DateTime, int, int)> _speedSamples = [];
 
+  /// When the speed was last measured, so a resume can tell a number from a
+  /// second ago from one left over from the background.
+  DateTime? _speedAt;
+
   /// The speed is the router's own WAN byte counters divided by the time
-  /// between two reads at least eight seconds apart. Reading the counters two
-  /// seconds apart turns the router's coarse counter into a burst; a wider
-  /// window gives the real rate on the line. When the counters cannot be read
-  /// the speed stays unknown rather than showing a number.
+  /// between two reads. The window is as wide as the samples held (about
+  /// twenty seconds), not the shortest legal gap: a counter that the router
+  /// only refreshes every few seconds turns a narrow window into a burst of
+  /// zero and then a spike, which is what made the number jump between zero
+  /// and a wrong figure. When the counters cannot be read the speed stays
+  /// unknown rather than showing a number.
   void _applyCounters(int down, int up) {
     wanUsedGB = (down + up) / 1e9;
     _countUsage(down + up);
@@ -1040,15 +1083,12 @@ class MadarController extends ChangeNotifier {
     if (last != null && down < last) _speedSamples.clear();
     _speedSamples.add((now, down, up));
     _speedSamples.removeWhere(
-      (s) => now.difference(s.$1) > const Duration(seconds: 60),
+      (s) => now.difference(s.$1) > const Duration(seconds: 20),
     );
 
     _lastWanDownBytes = down;
 
-    final base = _speedSamples.firstWhere(
-      (s) => now.difference(s.$1) >= const Duration(seconds: 8),
-      orElse: () => _speedSamples.first,
-    );
+    final base = _speedSamples.first;
     final secs = now.difference(base.$1).inMilliseconds / 1000;
     if (secs < 8) return;
 
@@ -1063,6 +1103,7 @@ class MadarController extends ChangeNotifier {
       liveDownMbps = liveDownMbps == null ? d : liveDownMbps! * 0.4 + d * 0.6;
       liveUpMbps = liveUpMbps == null ? u : liveUpMbps! * 0.4 + u * 0.6;
     }
+    _speedAt = now;
     hasSpeedReading = true;
     downHistory = [...downHistory, liveDownMbps!];
     upHistory = [...upHistory, liveUpMbps!];
@@ -1088,6 +1129,7 @@ class MadarController extends ChangeNotifier {
     if (d == null) return;
     d.name = name;
     customNames[mac] = name;
+    knownMacs.add(mac);
     d.unknown = false;
     d.memberId = (memberId == null || memberId.isEmpty) ? null : memberId;
     d.limitMbps = limitMbps;
@@ -1400,7 +1442,9 @@ class MadarController extends ChangeNotifier {
     }
     isRefreshing = true;
     notifyListeners();
-    await _stopMonitor();
+    // The poll stops while the full read runs, but that is not a reason to
+    // blank the speed card for the second it takes.
+    await _stopMonitor(keepReading: true);
     var id = driverId;
     if (const ['we', 'generic', 'simulator', 'huawei'].contains(id)) {
       final (detected, host) = await _detectRouter();
@@ -1430,6 +1474,8 @@ class MadarController extends ChangeNotifier {
     isRefreshing = false;
     if (!snap.hasAnyData) {
       loginFailed = true;
+      // Nothing was read, so nothing is being measured either.
+      hasSpeedReading = false;
       routerError = snap.errors.isNotEmpty
           ? snap.errors.first
           : 'الراوتر ما ردش ببيانات. تأكد إنك متصل بواي فاي البيت.';
@@ -1445,7 +1491,13 @@ class MadarController extends ChangeNotifier {
     if (snap.model != null && snap.model!.isNotEmpty) {
       routerModel = snap.model!;
     }
-    if (snap.ssid != null && snap.ssid!.isNotEmpty) wifi.ssid24 = snap.ssid!;
+    if (snap.ssid != null && snap.ssid!.isNotEmpty) {
+      wifi.ssid24 = snap.ssid!;
+      routerWifiSsid = snap.ssid;
+    }
+    if (snap.wifiPass != null && snap.wifiPass!.isNotEmpty) {
+      routerWifiPass = snap.wifiPass;
+    }
     if (snap.hidden24 != null) {
       wifi.hidden24 = snap.hidden24!;
       hasWifiReading = true;
@@ -1460,9 +1512,11 @@ class MadarController extends ChangeNotifier {
     }
     if (snap.devices.isNotEmpty) {
       final known = {for (final d in devices) d.mac: d};
-      // Anything connected again stops being hidden.
-      for (final d in snap.devices) {
-        if (d.online) hiddenMacs.remove(d.mac);
+      // The first read on a fresh install is the household itself: everything
+      // it lists is taken as known, so nothing is called a stranger before the
+      // app has seen the network once.
+      if (knownMacs.isEmpty && !hasDevicesReading) {
+        knownMacs.addAll(snap.devices.map((d) => d.mac));
       }
       final seen = {for (final d in snap.devices) d.mac};
       devices = [
@@ -1471,7 +1525,11 @@ class MadarController extends ChangeNotifier {
             ..memberId = known[d.mac]?.memberId
             // The DN8245V reports its own block list; trust it over ours.
             ..blocked = id == 'huawei-ont' ? d.blocked : (known[d.mac]?.blocked ?? false)
-            ..unknown = known[d.mac]?.memberId == null && !customNames.containsKey(d.mac)
+            // Seen before, named, or given to a member: not a stranger. Only a
+            // MAC that has never been on this network is flagged.
+            ..unknown = !knownMacs.contains(d.mac) &&
+                known[d.mac]?.memberId == null &&
+                !customNames.containsKey(d.mac)
             ..name = customNames[d.mac] ?? d.name
             ..kind = DeviceKind.values.asNameMap()[customKinds[d.mac]] ?? d.kind,
         // Seen before but no longer listed by the router: not connected.
@@ -1577,6 +1635,9 @@ class MadarController extends ChangeNotifier {
     customNames = {};
     customKinds = {};
     hiddenMacs = {};
+    knownMacs = {};
+    routerWifiSsid = null;
+    routerWifiPass = null;
     weLandline = '';
     weLogout();
     bundleGB = 0;
@@ -1619,6 +1680,7 @@ class MadarController extends ChangeNotifier {
     'customNames': customNames,
     'customKinds': customKinds,
     'hiddenMacs': hiddenMacs.toList(),
+    'knownMacs': knownMacs.toList(),
     'deviceUsageGB': deviceUsageGB,
     'usageWatchingSince': usageWatchingSince?.millisecondsSinceEpoch,
     'weSession': _we.session,
@@ -1693,6 +1755,7 @@ class MadarController extends ChangeNotifier {
       customNames = Map<String, String>.from((map['customNames'] as Map?) ?? {});
       customKinds = Map<String, String>.from((map['customKinds'] as Map?) ?? {});
       hiddenMacs = Set<String>.from((map['hiddenMacs'] as List?) ?? const []);
+      knownMacs = Set<String>.from((map['knownMacs'] as List?) ?? const []);
       final usage = map['deviceUsageGB'];
       if (usage is Map) {
         deviceUsageGB

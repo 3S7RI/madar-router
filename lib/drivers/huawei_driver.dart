@@ -462,6 +462,7 @@ class HuaweiDriver extends RouterDriver {
     if (line == null) errors.add('الراوتر ما طلّعش بيانات خط DSL في القراءة دي.');
 
     String? ssid;
+    String? wifiPass;
     String? guestSsid;
     bool? guestEnabled;
     bool? hidden24;
@@ -475,6 +476,10 @@ class HuaweiDriver extends RouterDriver {
         final isGuest = s.toLowerCase().contains('guest') ||
             _value(m, ['isguest', 'guest']) == true ||
             _value(m, ['isguest', 'guest']) == 1;
+        wifiPass ??= _findString(
+          m,
+          const ['wpapresharedkey', 'wpapskkey', 'pskkey', 'presharedkey', 'wpapsk'],
+        );
         final enabled = _value(m, ['enable', 'enabled', 'wlanenable']);
         if (isGuest) {
           guestSsid = s.trim();
@@ -494,6 +499,31 @@ class HuaweiDriver extends RouterDriver {
       if (ssid != null) break;
     }
 
+    // The key lives on its own page on the HiLink API.
+    if (wifiPass == null) {
+      for (final path in const [
+        '/api/wlan/security-settings',
+        '/api/ntwk/wlan/security-settings',
+      ]) {
+        final sec = await _getJson(path);
+        if (sec == null) continue;
+        final k = _findString(sec, const [
+          'wpapresharedkey',
+          'wpapskkey',
+          'pskkey',
+          'presharedkey',
+          'wpapsk',
+        ]);
+        if (k != null) {
+          wifiPass = k;
+          break;
+        }
+      }
+    }
+    if (wifiPass != null && (wifiPass.length < 8 || wifiPass.length > 63)) {
+      wifiPass = null;
+    }
+
     int? wanDown;
     int? wanUp;
     for (final path in const ['/api/ntwk/wan_st', '/api/ntwk/wan?type=active', '/api/ntwk/wan']) {
@@ -509,6 +539,7 @@ class HuaweiDriver extends RouterDriver {
       devices: devices,
       lineStats: line,
       ssid: ssid,
+      wifiPass: wifiPass,
       guestSsid: guestSsid,
       guestEnabled: guestEnabled,
       wanDownBytes: wanDown,
