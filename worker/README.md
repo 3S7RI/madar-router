@@ -1,5 +1,7 @@
 # Authenticity endpoint
 
+Live at https://madar-license.mohamad91xm.workers.dev/check (worker `madar-license`, account 9941925b4778c9b1e6801d08c09b6c7c).
+
 One route, a few constants, no database and no state. The app sends its package
 name, its version code and the SHA-256 of its signing certificate on launch.
 
