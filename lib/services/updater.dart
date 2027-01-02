@@ -5,11 +5,16 @@
 // Android downloads the file and hands it to the system installer; nothing is
 // installed silently.
 import 'dart:convert';
+import 'dart:ffi' show Abi;
 import 'dart:io';
+import 'dart:isolate';
 
 import '../core/hidden.dart';
 import '../core/plain_error.dart';
+import 'fast_download.dart';
+import 'patch.dart';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
@@ -22,11 +27,21 @@ class MadarUpdate {
     required this.code,
     required this.name,
     required this.apkUrl,
+    this.sha,
+    this.baseSha,
+    this.patchUrl,
   });
 
   final int code;
   final String name;
   final String apkUrl;
+
+  /// Hash the finished APK must have.
+  final String? sha;
+
+  /// A patch from the APK whose hash is [baseSha].
+  final String? baseSha;
+  final String? patchUrl;
 }
 
 class Updater {
@@ -112,18 +127,23 @@ class Updater {
       final m = RegExp(r'android-build:(\d+)').firstMatch(notes);
       if (m == null) return null;
       final code = int.parse(m.group(1)!);
-      var url = '$_files/$_tag/$_asset';
-      final assets = (body['assets'] as List?) ?? const [];
-      for (final a in assets.cast<Map>()) {
-        if ('${a['name']}' == _asset) {
-          url = '${a['browser_download_url'] ?? url}';
-          break;
-        }
-      }
+      final urls = <String, String>{
+        for (final a in ((body['assets'] as List?) ?? const []).cast<Map>())
+          '${a['name']}': '${a['browser_download_url']}',
+      };
+      String? note(String key) =>
+          RegExp('$key:([0-9a-f]{64})').firstMatch(notes)?.group(1);
+      // A 64-bit phone gets the smaller build that carries only its own code.
+      final small = Platform.isAndroid && Abi.current() == Abi.androidArm64
+          ? urls['madar-arm64.apk']
+          : null;
       return MadarUpdate(
         code: code,
         name: '${body['name'] ?? body['tag_name'] ?? ''}',
-        apkUrl: url,
+        apkUrl: small ?? urls[_asset] ?? '$_files/$_tag/$_asset',
+        sha: small == null ? null : note('sha-arm64'),
+        baseSha: small == null ? null : note('base-arm64'),
+        patchUrl: small == null ? null : urls['madar-arm64.patch'],
       );
     } catch (_) {
       return null;
@@ -162,7 +182,52 @@ class Updater {
     // installer instead of starting over.
     final already = await finishedApk(update);
     if (already != null) return already;
+    final dir = Directory('${(await getTemporaryDirectory()).path}/updates');
+    await dir.create(recursive: true);
+    final done = File('${dir.path}/$_asset-${update.code}.apk');
+
+    // Only what changed, when the installed APK is the one the patch is from.
+    final patched = await _patch(update, done, onBytes);
+    if (patched != null) return patched;
+
+    final part = File('${dir.path}/$_asset-${update.code}.fast');
+    if (await fastDownload(update.apkUrl, part, onBytes)) {
+      if (await looksWhole(part) && await _matches(part, update.sha)) {
+        if (await done.exists()) await done.delete();
+        return part.rename(done.path);
+      }
+      await part.delete();
+    }
     return _download(update, onBytes);
+  }
+
+  static Future<bool> _matches(File f, String? sha) async =>
+      sha == null || '${await sha256.bind(f.openRead()).first}' == sha;
+
+  static Future<File?> _patch(
+    MadarUpdate update,
+    File done,
+    void Function(int got, int total) onBytes,
+  ) async {
+    final url = update.patchUrl, sha = update.sha, base = update.baseSha;
+    if (url == null || sha == null || base == null) return null;
+    try {
+      final path = await _channel.invokeMethod<String>('sourceApk');
+      if (path == null || !await _matches(File(path), base)) return null;
+      final patch = File('${done.path}.patch');
+      if (!await fastDownload(url, patch, onBytes)) return null;
+      final from = path, to = done.path, diff = patch.path;
+      await Isolate.run(() => File(to).writeAsBytesSync(applyPatch(
+            File(from).readAsBytesSync(),
+            File(diff).readAsBytesSync(),
+          )));
+      await patch.delete();
+      if (await _matches(done, sha)) return done;
+      await done.delete();
+    } catch (_) {
+      // Any trouble here means the whole APK is downloaded instead.
+    }
+    return null;
   }
 
   /// The finished APK for this version, if it is already on disk.

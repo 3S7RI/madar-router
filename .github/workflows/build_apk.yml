@@ -50,6 +50,15 @@ jobs:
             --split-debug-info=build/symbols \
             --dart-define=BUILD=$BUILD
           echo $BUILD > build/app/outputs/flutter-apk/build.txt
+          # A second, smaller APK for 64-bit phones (nearly all of them). The
+          # universal one is put back for the download page.
+          OUT=build/app/outputs/flutter-apk
+          cp $OUT/app-release.apk /tmp/universal.apk
+          flutter build apk --release --target-platform android-arm64 \
+            --build-name="$NAME" --build-number=$BUILD --obfuscate \
+            --split-debug-info=build/symbols --dart-define=BUILD=$BUILD
+          cp $OUT/app-release.apk madar-arm64.apk
+          cp /tmp/universal.apk $OUT/app-release.apk
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
@@ -67,7 +76,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp build/app/outputs/flutter-apk/app-release.apk madar-android.apk
-          gh release upload madar-android madar-android.apk --clobber --repo "$GITHUB_REPOSITORY"
+          : > /tmp/hashes
+          echo "<!-- sha-arm64:$(sha256sum madar-arm64.apk | cut -d' ' -f1) -->" >> /tmp/hashes
+          # The patch is from the build that is on the release right now.
+          if gh release download madar-android -p madar-arm64.apk -D /tmp/old --repo "$GITHUB_REPOSITORY"; then
+            pip install -q bsdiff4
+            python3 tools/make_patch.py /tmp/old/madar-arm64.apk madar-arm64.apk madar-arm64.patch
+            echo "<!-- base-arm64:$(sha256sum /tmp/old/madar-arm64.apk | cut -d' ' -f1) -->" >> /tmp/hashes
+            gh release upload madar-android madar-arm64.patch --clobber --repo "$GITHUB_REPOSITORY"
+          fi
+          gh release upload madar-android madar-android.apk madar-arm64.apk --clobber --repo "$GITHUB_REPOSITORY"
+          ls -l madar-*
       - name: Write the build number into the release notes
         env:
           GH_TOKEN: ${{ github.token }}
@@ -77,11 +96,12 @@ jobs:
           TAG=madar-android
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" -q .body \
-              | sed '/android-build:/d' > /tmp/body.md || true
+              | sed -e '/android-build:/d' -e '/sha-arm64:/d' -e '/base-arm64:/d' > /tmp/body.md || true
           else
             : > /tmp/body.md
           fi
           printf '%s\n\n<!-- android-build:%s -->\n' "$(cat /tmp/body.md)" "$BUILD" > /tmp/notes.md
+          cat /tmp/hashes >> /tmp/notes.md
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file /tmp/notes.md
           else

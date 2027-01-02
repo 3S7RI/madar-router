@@ -133,6 +133,7 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "canInstall" -> result.success(canInstall())
+                    "sourceApk" -> result.success(applicationInfo.sourceDir)
                     "install" -> {
                         val path = call.argument<String>("path")
                         if (path == null) {
