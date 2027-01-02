@@ -1655,9 +1655,30 @@ class MadarController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Restarts the router. Null means it took the command.
+  Future<String?> rebootRouter() async {
+    await _stopMonitor();
+    final driver = DriverRegistry.create(driverId, _config());
+    try {
+      await driver.reboot();
+    } catch (e) {
+      return plainError(e);
+    } finally {
+      driver.dispose();
+      _startMonitor();
+    }
+    _log('تم إرسال أمر إعادة تشغيل الراوتر.', EventSeverity.info);
+    await _saveToDisk();
+    notifyListeners();
+    return null;
+  }
+
   String exportBackupJson() {
-    // A backup never carries the WE password or its signed-in session.
+    // A backup goes to the clipboard, so it carries no password or session.
     final map = _toJson()
+      ..remove('routerPassword')
+      ..remove('adminPassword')
+      ..remove('guestTempPassword')
       ..remove('wePassword')
       ..remove('weSession');
     final json = const JsonEncoder.withIndent('  ').convert(map);

@@ -22,6 +22,7 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -58,7 +59,7 @@ class HuaweiOntDriver extends RouterDriver {
       dnsConfig: false,
       dslDiagnostics: true,
       backupRestore: false,
-      reboot: false,
+      reboot: true,
       wifiSettings: false,
     ),
   );
@@ -823,7 +824,26 @@ class HuaweiOntDriver extends RouterDriver {
   Future<void> updateDns(String primary, String secondary) async => _readOnly();
 
   @override
-  Future<void> reboot() async => _readOnly();
+  Future<void> reboot() async {
+    const page = 'html/ssmp/devicemanagement/devicemanagement.asp';
+    final err = await _login();
+    if (err != null) throw Exception(err);
+    try {
+      await _page(page); // the router is there and this account may open it
+      try {
+        await _write('set', page,
+            'x=InternetGatewayDevice.X_HW_DEBUG.SMP.DM.ResetBoard', {});
+      } on SocketException {
+        // It hung up because it is restarting.
+      } on TimeoutException {
+        // Same.
+      } on http.ClientException {
+        // Same.
+      }
+    } finally {
+      await _logout();
+    }
+  }
 }
 
 class _Filter {

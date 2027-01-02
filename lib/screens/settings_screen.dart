@@ -1,6 +1,8 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../state/madar_controller.dart';
+import '../widgets/action_progress.dart';
 import '../core/app_strings.dart';
 import '../theme/madar_styles.dart';
 import '../widgets/glass.dart';
@@ -160,11 +162,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ListTile(
                 leading: const Icon(Icons.backup_outlined),
                 title: Text(s.backup),
-                subtitle: const Text('تصدير إعدادات مدَار كاملة'),
-                onTap: () {
-                  c.exportBackupJson();
+                subtitle: const Text('نسخ الإعدادات من غير أي باسوردات'),
+                onTap: () async {
+                  await Clipboard.setData(
+                    ClipboardData(text: c.exportBackupJson()),
+                  );
+                  if (!context.mounted) return;
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('تم إنشاء النسخة الاحتياطية')),
+                    const SnackBar(content: Text('الإعدادات اتنسخت من غير باسوردات')),
                   );
                 },
               ),
@@ -208,30 +213,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  void _confirmReboot(BuildContext context) {
-    showDialog<void>(
+  Future<void> _confirmReboot(BuildContext context) async {
+    final yes = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('إعادة تشغيل الراوتر؟'),
-        content: const Text(
-          'سيتم فصل الإنترنت لمدة 45 ثانية تقريباً ثم يعود تلقائياً.',
-        ),
+        content: const Text('النت هيفصل عن البيت كله دقيقة أو اتنين.'),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(ctx),
+            onPressed: () => Navigator.pop(ctx, false),
             child: const Text('إلغاء'),
           ),
           FilledButton(
-            onPressed: () {
-              Navigator.pop(ctx);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('لسه مش مدعوم، اعمله من صفحة الراوتر')),
-              );
-            },
+            onPressed: () => Navigator.pop(ctx, true),
             child: const Text('تأكيد'),
           ),
         ],
       ),
+    );
+    if (yes != true || !context.mounted) return;
+    await runWithProgress(
+      context,
+      working: 'بنبعت أمر إعادة التشغيل...',
+      done: 'الراوتر بيعيد التشغيل',
+      action: widget.controller.rebootRouter,
     );
   }
 
