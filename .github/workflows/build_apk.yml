@@ -60,6 +60,14 @@ jobs:
       # The updater reads this number back from the release notes, so it is
       # written here, from the same stamp the APK was built with, and never by
       # hand.
+      # The file goes up before the notes announce it, so the app is never
+      # offered a build that is not there to download.
+      - name: Put the APK on the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk madar-android.apk
+          gh release upload madar-android madar-android.apk --clobber --repo "$GITHUB_REPOSITORY"
       - name: Write the build number into the release notes
         env:
           GH_TOKEN: ${{ github.token }}
